@@ -9,6 +9,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
+import { Job, JobStatus } from '../jobs/entities/job.entity';
+
 import { UpdateCompanyDto } from './dto/update-company.dto';
 import { Role } from '../common/enums/role.enum';
 import { CompanyStatus } from '../common/enums/company-status.enum';
@@ -22,6 +24,8 @@ import { RegisterCompanyAdminDto } from './dto/register-company-admin.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/entities/notification.entity';
 
+
+
 @Injectable()
 export class CompaniesService {
   constructor(
@@ -30,6 +34,9 @@ export class CompaniesService {
 
     @InjectRepository(Company)
     private readonly companiesRepository: Repository<Company>,
+
+    @InjectRepository(Job)
+    private readonly jobsRepository: Repository<Job>,
 
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
@@ -922,6 +929,86 @@ export class CompaniesService {
       company,
     };
   }
+
+  // ==========================================
+// PUBLIC: BROWSE APPROVED COMPANIES
+// ==========================================
+
+async findPublicCompanies() {
+  const companies = await this.companiesRepository.find({
+    where: {
+      isActive: true,
+      status: CompanyStatus.APPROVED,
+    },
+    select: {
+      id: true,
+      name: true,
+      website: true,
+      address: true,
+      description: true,
+      createdAt: true,
+    },
+    order: {
+      name: 'ASC',
+    },
+  });
+
+  return companies;
+}
+
+
+// PUBLIC: VIEW ONE COMPANY AND ITS JOBS
+
+async findPublicCompanyById(companyId: number) {
+  const company = await this.companiesRepository.findOne({
+    where: {
+      id: companyId,
+      isActive: true,
+      status: CompanyStatus.APPROVED,
+    },
+    select: {
+      id: true,
+      name: true,
+      website: true,
+      address: true,
+      description: true,
+      createdAt: true,
+    },
+  });
+
+  if (!company) {
+    throw new NotFoundException(
+      'Company not found or no longer available.',
+    );
+  }
+
+  const jobs = await this.jobsRepository
+    .createQueryBuilder('job')
+    .where('job.companyId = :companyId', { companyId })
+    .andWhere('job.status = :status', {
+      status: JobStatus.PUBLISHED,
+    })
+    .andWhere(
+      '(job.deadline IS NULL OR job.deadline >= CURRENT_DATE)',
+    )
+    .select([
+      'job.id',
+      'job.title',
+      'job.location',
+      'job.jobType',
+      'job.salaryMin',
+      'job.salaryMax',
+      'job.deadline',
+      'job.createdAt',
+    ])
+    .orderBy('job.createdAt', 'DESC')
+    .getMany();
+
+  return {
+    ...company,
+    jobs,
+  };
+}
 
   // Super Admin: list pending additional admin applications.
   async findAdminApplications() {

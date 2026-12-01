@@ -33,6 +33,8 @@ interface Notification {
   title: string;
   message: string;
   type: string;
+  referenceId?: number | null;
+  referenceType?: string | null;
   isRead: boolean;
   createdAt: string;
 }
@@ -62,11 +64,6 @@ const navigation = [
     href: "/company-admin/applications",
   },
 
-  {
-    label: "Chat",
-    icon: MessageCircle,
-    href: "/company-admin/chat",
-  },
 
   {
     label: "Candidates",
@@ -336,6 +333,22 @@ export default function CompanyAdminLayout({
     }
   }
 
+  function handleNotificationClick(notification: Notification) {
+    setNotificationOpen(false);
+
+    if (
+      notification.type === "CHAT_MESSAGE" &&
+      notification.referenceType === "CHAT_CONVERSATION" &&
+      notification.referenceId
+    ){
+      void handleMarkAsRead(notification);
+
+      router.push(
+        `/company-admin/chat?conversationId=${notification.referenceId}`,
+      );
+    }
+  }
+
   async function handleMarkAllAsRead() {
     if (unreadCount === 0) return;
 
@@ -494,24 +507,34 @@ export default function CompanyAdminLayout({
           </div>
 
           <div className="ca-topbar-right">
+                <button
+                  type="button"
+                  className="ca-chat-button"
+                  aria-label="Open Chat"
+                  title="Chat"
+                  onClick={() => router.push("/company-admin/chat")}
+                >
+                  <MessageCircle size={21} />
+                </button>
             <div className="ca-notification-wrapper">
-              <button
-                type="button"
-                className="ca-notification-button"
-                aria-label="Notifications"
-                aria-expanded={notificationOpen}
-                onClick={() =>
-                  setNotificationOpen((previous) => !previous)
-                }
-              >
-                <Bell size={21} />
+                <button
+                  type="button"
+                  className="ca-notification-button"
+                  aria-label="Notifications"
+                  aria-expanded={notificationOpen}
+                  onClick={() =>
+                    setNotificationOpen((previous) => !previous)
+                  }
+                >
+                  <Bell size={21} />
 
-                {unreadCount > 0 && (
-                  <span className="ca-notification-badge">
-                    {unreadCount > 99 ? "99+" : unreadCount}
-                  </span>
-                )}
-              </button>
+                  {unreadCount > 0 && (
+                    <span className="ca-notification-badge">
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  )}
+                </button>
+
 
               {notificationOpen && (
                 <div className="ca-notification-dropdown">
@@ -570,6 +593,20 @@ export default function CompanyAdminLayout({
                                 ? ""
                                 : "ca-notification-unread"
                             }`}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() =>
+                              handleNotificationClick(notification)
+                            }
+                            onKeyDown={(event) => {
+                              if (
+                                event.key === "Enter" ||
+                                event.key === " "
+                              ) {
+                                event.preventDefault();
+                                handleNotificationClick(notification);
+                              }
+                            }}
                           >
                             <div className="ca-notification-item-icon">
                               <FileText size={18} />
@@ -591,9 +628,10 @@ export default function CompanyAdminLayout({
                                 className="ca-notification-read-button"
                                 aria-label="Mark notification as read"
                                 title="Mark as read"
-                                onClick={() =>
-                                  handleMarkAsRead(notification)
-                                }
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  void handleMarkAsRead(notification);
+                                }}
                               >
                                 <Check size={16} />
                               </button>

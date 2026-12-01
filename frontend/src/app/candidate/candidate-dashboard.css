@@ -960,6 +960,10 @@
   transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
 }
 
+.candidate-chat-shortcut {
+  text-decoration: none;
+}
+
 .candidate-notification-button:hover {
   border-color: #b9ded7;
   background: #eff8f5;

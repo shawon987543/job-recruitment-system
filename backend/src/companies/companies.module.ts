@@ -8,10 +8,13 @@ import { CompaniesController } from './companies.controller';
 import { CompaniesService } from './companies.service';
 import { NotificationsModule } from '../notifications/notifications.module';
 
+import { Job } from '../jobs/entities/job.entity';
+
 @Module({
   imports: [
     TypeOrmModule.forFeature([
       Company,
+      Job,
       User,
       CompanyAdminApplication,
     ]),

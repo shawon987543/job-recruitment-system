@@ -75,6 +75,19 @@ findAll(
     return this.companiesService.findPending();
   }
 
+
+  @Get('public')
+  findPublicCompanies(){
+    return this.companiesService.findPublicCompanies();
+  }
+
+  @Get('public/:id')
+  findPublicCompanyById(
+  @Param('id', ParseIntPipe) id: number,
+  ) {
+  return this.companiesService.findPublicCompanyById(id);
+  }
+
 // View one company and its assigned admins.
 @Get(':id')
 @UseGuards(JwtAuthGuard, RolesGuard)

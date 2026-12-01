@@ -256,6 +256,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  gap: 10px;
   flex-shrink: 0;
 }
 
@@ -283,6 +284,29 @@
   background: #f2faf7;
   color: #238879;
 }
+
+
+.ca-layout .ca-chat-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 43px;
+  height: 43px;
+  margin-right: 10px;
+  border: 1px solid #e5eee9;
+  border-radius: 12px;
+  background: #fff;
+  color: #526b60;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.ca-layout .ca-chat-button:hover {
+  border-color: #b8ded5;
+  background: #f2faf7;
+  color: #238879;
+}
+
 
 .ca-layout .ca-notification-badge {
   position: absolute;

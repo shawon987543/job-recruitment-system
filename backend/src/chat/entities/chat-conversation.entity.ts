@@ -8,20 +8,16 @@ import {
 } from 'typeorm';
 
 @Entity('chat_conversations')
-@Index('UQ_chat_conversations_application', ['applicationId'], {
-  unique: true,
-})
+@Index(
+  'UQ_chat_conversations_candidate_company',
+  ['candidateId', 'companyId'],
+  { unique: true },
+)
 @Index('IDX_chat_conversations_company', ['companyId'])
 @Index('IDX_chat_conversations_candidate', ['candidateId'])
 export class ChatConversation {
   @PrimaryGeneratedColumn()
   id: number;
-
-  @Column({ type: 'integer' })
-  applicationId: number;
-
-  @Column({ type: 'integer' })
-  jobId: number;
 
   @Column({ type: 'integer' })
   candidateId: number;

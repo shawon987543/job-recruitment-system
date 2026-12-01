@@ -16,19 +16,25 @@ import { Company } from '../companies/entities/company.entity';
 import { CandidateProfile } from '../candidate-profile/entities/candidate-profile.entity';
 import { AuthModule } from '../auth/auth.module';
 
+import { NotificationsModule } from '../notifications/notifications.module';
+
+import { ChatConversationApplication } from './entities/chat-conversation-application.entity';
+
 @Module({
   imports: [
     AuthModule,
-    
+    NotificationsModule,
+
     TypeOrmModule.forFeature([
-      ChatConversation,
-      ChatParticipant,
-      ChatMessage,
-      Application,
-      Job,
-      User,
-      Company,
-      CandidateProfile,
+        ChatConversation,
+        ChatConversationApplication,
+        ChatParticipant,
+        ChatMessage,
+        Application,
+        Job,
+        User,
+        Company,
+        CandidateProfile,
     ]),
   ],
   controllers: [ChatController],

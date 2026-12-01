@@ -12,6 +12,8 @@ import { CompanyAdminApplication } from '../users/entities/company-admin-applica
 
 import { Notification } from '../notifications/entities/notification.entity';
 
+import { ChatConversationApplication } from '../chat/entities/chat-conversation-application.entity';
+
 import { ChatConversation } from '../chat/entities/chat-conversation.entity';
 import { ChatParticipant } from '../chat/entities/chat-participant.entity';
 import { ChatMessage } from '../chat/entities/chat-message.entity';
@@ -34,6 +36,7 @@ const AppDataSource = new DataSource({
   ChatConversation,
   ChatParticipant,
   ChatMessage,
+  ChatConversationApplication,
 ],
   migrations: [__dirname + '/migrations/*.ts'],
   synchronize: false,

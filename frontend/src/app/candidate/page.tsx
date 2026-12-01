@@ -50,6 +50,8 @@ interface Notification {
   type: string;
   isRead: boolean;
   createdAt: string;
+  referenceId?: number | null;
+  referenceType?: string | null;
 }
 
 interface PaginatedNotificationsResponse {
@@ -322,6 +324,22 @@ export default function CandidateDashboard() {
     }
   }
 
+  function handleNotificationClick(notification: Notification) {
+  setNotificationOpen(false);
+
+  if (
+    notification.type === "CHAT_MESSAGE" &&
+    notification.referenceType === "CHAT_CONVERSATION" &&
+    notification.referenceId
+  ) {
+    void handleMarkAsRead(notification);
+
+    router.push(
+      `/candidate/chat?conversationId=${notification.referenceId}`,
+    );
+  }
+}
+
   async function handleMarkAllAsRead() {
     if (unreadCount === 0) return;
 
@@ -433,15 +451,6 @@ export default function CandidateDashboard() {
             <FileText size={19} />
             <span>My Applications</span>
           </Link>
-          
-          <Link
-            href="/candidate/chat"
-            className="candidate-nav-link"
-            onClick={() => setMobileMenuOpen(false)}
-          >
-            <MessageCircle size={19} />
-            <span>Chat</span>
-          </Link>
 
           <Link
             href="/candidate/profile"
@@ -499,6 +508,15 @@ export default function CandidateDashboard() {
           </div>
 
           <div className="candidate-topbar-right">
+            <Link
+              href="/candidate/chat"
+              className="candidate-notification-button candidate-chat-shortcut"
+              aria-label="Chat"
+              title="Chat"
+            >
+              <MessageCircle size={21} />
+            </Link>
+
             <div className="candidate-notification-wrapper">
               <button
                 type="button"
@@ -565,7 +583,22 @@ export default function CandidateDashboard() {
                             className={`candidate-notification-item ${
                               !notification.isRead ? "unread" : ""
                             }`}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() =>
+                              handleNotificationClick(notification)
+                            }
+                            onKeyDown={(event) => {
+                              if (
+                                event.key === "Enter" ||
+                                event.key === " "
+                              ) {
+                                event.preventDefault();
+                                handleNotificationClick(notification);
+                              }
+                            }}
                           >
+
                             <div className="candidate-notification-dot" />
 
                             <div className="candidate-notification-body">
@@ -582,9 +615,10 @@ export default function CandidateDashboard() {
                               <button
                                 type="button"
                                 className="candidate-notification-read"
-                                onClick={() =>
-                                  handleMarkAsRead(notification)
-                                }
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  void handleMarkAsRead(notification);
+                                }}
                                 aria-label="Mark as read"
                                 title="Mark as read"
                               >
