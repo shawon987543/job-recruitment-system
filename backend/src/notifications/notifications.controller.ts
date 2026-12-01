@@ -7,6 +7,8 @@ import {
   Param,
   ParseIntPipe,
   UseGuards,
+  DefaultValuePipe,
+  Query,
 } from '@nestjs/common';
 
 import { NotificationsService } from './notifications.service';
@@ -36,6 +38,19 @@ export class NotificationsController {
   ) {
     return this.notificationsService.getUnreadCount(user.userId);
   }
+
+  @Get('paginated')
+  findMyNotificationsPaginated(
+  @CurrentUser() user: AuthenticatedUser,
+  @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
+  @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
+) {
+  return this.notificationsService.findMyNotificationsPaginated(
+    user.userId,
+    page,
+    limit,
+  );
+}
 
   @Post('test')
   createTestNotification(

@@ -52,12 +52,43 @@ export class NotificationsService {
   }
 
   async findMyNotifications(userId: number): Promise<Notification[]> {
-    return this.notificationsRepository.find({
-      where: { userId },
-      order: { createdAt: 'DESC' },
-      take: 50,
-    });
+  return this.notificationsRepository.find({
+    where: { userId },
+    order: { createdAt: 'DESC' },
+    take: 50,
+  });
+}
+
+async findMyNotificationsPaginated(
+  userId: number,
+  page: number,
+  limit: number,
+) {
+  const safePage = Math.max(1, page);
+  const safeLimit = Math.min(50, Math.max(1, limit));
+
+  const notifications = await this.notificationsRepository.find({
+    where: { userId },
+    order: {
+      createdAt: 'DESC',
+      id: 'DESC',
+    },
+    skip: (safePage - 1) * safeLimit,
+    take: safeLimit + 1,
+  });
+
+  const hasMore = notifications.length > safeLimit;
+
+  if (hasMore) {
+    notifications.pop();
   }
+
+  return {
+    items: notifications,
+    hasMore,
+    nextPage: hasMore ? safePage + 1 : null,
+  };
+}
 
   async getUnreadCount(userId: number): Promise<number> {
     return this.notificationsRepository.count({

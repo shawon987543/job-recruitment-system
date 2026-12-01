@@ -342,22 +342,7 @@ export default function JobManagementPage() {
 
   /* Edit job modal */
   function openEditModal(job: Job) {
-    setEditingJob(job);
-
-    setForm({
-      title: job.title,
-      description: job.description,
-      requirements: job.requirements,
-      location: job.location,
-      jobType: job.jobType,
-      salaryMin: job.salaryMin?.toString() ?? "",
-      salaryMax: job.salaryMax?.toString() ?? "",
-      deadline: job.deadline?.slice(0, 10) ?? "",
-    });
-
-    setFormError("");
-    setJobStep(1);
-    setModalOpen(true);
+    router.push(`/company-admin/jobs/${job.id}/edit`);
   }
 
   /* Update form */

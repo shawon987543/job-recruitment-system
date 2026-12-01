@@ -674,7 +674,7 @@ html[data-admin-theme="dark"] .admin-settings-page.admin-pages-theme .admin-sett
   font-size: 11px;
 }
 
-.admin-pages-theme .admin-mark-all-button {
+:is(.admin-pages-theme, .admin-home-theme) .admin-mark-all-button {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -689,8 +689,13 @@ html[data-admin-theme="dark"] .admin-settings-page.admin-pages-theme .admin-sett
   cursor: pointer;
 }
 
-.admin-pages-theme .admin-mark-all-button:hover {
+:is(.admin-pages-theme, .admin-home-theme) .admin-mark-all-button:hover:not(:disabled) {
   background: #dff1ed;
+}
+
+:is(.admin-pages-theme, .admin-home-theme) .admin-mark-all-button:disabled {
+  cursor: wait;
+  opacity: .7;
 }
 
 :is(.admin-pages-theme, .admin-home-theme) .admin-notification-list {

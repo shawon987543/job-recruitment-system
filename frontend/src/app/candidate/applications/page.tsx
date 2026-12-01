@@ -1,10 +1,10 @@
-
 "use client";
 import { useToastErrorState } from "@/components/ui/toast-message-state";
 import toast from "react-hot-toast";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   BriefcaseBusiness,
   MapPin,
@@ -20,7 +20,10 @@ import {
   Search,
   CheckCircle2,
   AlertCircle,
+  MessageCircle,
 } from "lucide-react";
+
+import { createApplicationConversation } from "@/lib/chat-api";
 
 import Skeleton from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/api";
@@ -155,12 +158,16 @@ function ApplicationListSkeleton() {
 
 export default function MyApplicationsPage() {
   const [applications, setApplications] = useState<Application[]>([]);
+  const router = useRouter();
+  const [messagingId, setMessagingId] = useState<number | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useToastErrorState();
   const [withdrawingId, setWithdrawingId] = useState<number | null>(null);
   const [reapplyingId, setReapplyingId] = useState<number | null>(null);
   const [activeFilter, setActiveFilter] = useState("ALL");
   const [searchTerm, setSearchTerm] = useState("");
+
 
   const fetchApplications = useCallback(async () => {
     try {
@@ -250,6 +257,32 @@ export default function MyApplicationsPage() {
       );
     } finally {
       setReapplyingId(null);
+    }
+  };
+
+  const handleMessageCompany = async (applicationId: number) => {
+    try {
+      setMessagingId(applicationId);
+
+      const conversation =
+        await createApplicationConversation(applicationId);
+
+      if (!Number.isInteger(conversation?.id) || conversation.id <= 0) {
+        throw new Error("The conversation could not be opened. Please try again.");
+      }
+
+      const params = new URLSearchParams({
+        conversationId: String(conversation.id),
+      });
+      router.push(`/candidate/chat?${params.toString()}`);
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Unable to open conversation.",
+      );
+    } finally {
+      setMessagingId(null);
     }
   };
 
@@ -413,12 +446,27 @@ export default function MyApplicationsPage() {
           <span className="application-id">Application ID: #{application.id}</span>
           <div className="application-actions">
             {application.job && (
-              <Link
-                href={`/candidate/jobs/${application.job.id}`}
-                className="application-details-link"
-              >
-                View Job <ArrowRight size={16} />
-              </Link>
+              <>
+                {status !== "WITHDRAWN" && (
+                  <button
+                    type="button"
+                    className="message-company-button"
+                    onClick={() => void handleMessageCompany(application.id)}
+                    disabled={messagingId !== null}
+                  >
+                    <MessageCircle size={16} />
+                    {messagingId === application.id
+                      ? "Opening Chat..."
+                      : "Message Company"}
+                  </button>
+                )}
+                <Link
+                  href={`/candidate/jobs/${application.job.id}`}
+                  className="application-details-link"
+                >
+                  View Job <ArrowRight size={16} />
+                </Link>
+              </>
             )}
 
             {status === "PENDING" && (

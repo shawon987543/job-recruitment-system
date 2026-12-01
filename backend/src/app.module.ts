@@ -17,6 +17,8 @@ import { InterviewsModule } from './interviews/interviews.module';
 import { CandidateProfileModule } from './candidate-profile/candidate-profile.module';
 import { NotificationsModule } from './notifications/notifications.module';
 
+import { ChatModule } from './chat/chat.module';
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -44,6 +46,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     InterviewsModule,
     CandidateProfileModule,
     NotificationsModule,
+    ChatModule,
   ],
   controllers: [AppController],
   providers: [AppService],

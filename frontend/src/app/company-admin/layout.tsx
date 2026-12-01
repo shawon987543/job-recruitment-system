@@ -1,9 +1,6 @@
-
 "use client";
-
 import "./company-admin.css";
-
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -22,6 +19,7 @@ import {
   Bell,
   CheckCheck,
   Check,
+  MessageCircle,
 } from "lucide-react";
 
 import { apiRequest } from "@/lib/api";
@@ -39,6 +37,14 @@ interface Notification {
   createdAt: string;
 }
 
+interface PaginatedNotificationsResponse {
+  items: Notification[];
+  hasMore: boolean;
+  nextPage: number | null;
+}
+
+const NOTIFICATION_LIMIT = 20;
+
 const navigation = [
   {
     label: "Dashboard",
@@ -55,6 +61,13 @@ const navigation = [
     icon: FileText,
     href: "/company-admin/applications",
   },
+
+  {
+    label: "Chat",
+    icon: MessageCircle,
+    href: "/company-admin/chat",
+  },
+
   {
     label: "Candidates",
     icon: Users,
@@ -112,6 +125,18 @@ export default function CompanyAdminLayout({
   const [unreadCount, setUnreadCount] = useState(0);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [notificationLoading, setNotificationLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+
+  const pageRef = useRef(1);
+  const hasMoreRef = useRef(false);
+  const loadingMoreRef = useRef(false);
+  const seenNotificationIds = useRef(new Set<number>());
+
+  // Keep refs synchronized with state.
+  useEffect(() => {
+    hasMoreRef.current = hasMore;
+  }, [hasMore]);
 
   // Load saved notifications and connect to real-time notifications.
   useEffect(() => {
@@ -120,14 +145,27 @@ export default function CompanyAdminLayout({
     async function loadNotifications() {
       try {
         const [notificationData, countData] = await Promise.all([
-          apiRequest("/notifications"),
+          apiRequest(
+            `/notifications/paginated?page=1&limit=${NOTIFICATION_LIMIT}`,
+          ),
           apiRequest("/notifications/unread-count"),
         ]);
 
         if (!isMounted) return;
 
-        setNotifications(notificationData as Notification[]);
+        const response =
+          notificationData as PaginatedNotificationsResponse;
+
+        setNotifications(response.items);
         setUnreadCount(countData as number);
+
+        pageRef.current = 1;
+        hasMoreRef.current = response.hasMore;
+        setHasMore(response.hasMore);
+
+        seenNotificationIds.current = new Set(
+          response.items.map((item) => item.id),
+        );
       } catch (error) {
         console.error("Failed to load notifications:", error);
       } finally {
@@ -157,19 +195,24 @@ export default function CompanyAdminLayout({
       const socket = connectNotificationSocket(accessToken);
 
       const handleNewNotification = (notification: Notification) => {
-        setNotifications((previous) => {
-          if (previous.some((item) => item.id === notification.id)) {
-            return previous;
-          }
+        if (seenNotificationIds.current.has(notification.id)) {
+          return;
+        }
 
-          return [notification, ...previous].slice(0, 50);
-        });
+        seenNotificationIds.current.add(notification.id);
+
+        setNotifications((previous) => [
+          notification,
+          ...previous,
+        ]);
 
         if (!notification.isRead) {
           setUnreadCount((previous) => previous + 1);
         }
 
-        toast.success(notification.title || "You received a new notification!");
+        toast.success(
+          notification.title || "You received a new notification!",
+        );
       };
 
       socket.on("notification:new", handleNewNotification);
@@ -186,6 +229,68 @@ export default function CompanyAdminLayout({
     };
   }, []);
 
+  // Load the next notification page.
+  async function loadMoreNotifications() {
+    if (
+      loadingMoreRef.current ||
+      !hasMoreRef.current ||
+      notificationLoading
+    ) {
+      return;
+    }
+
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+
+    try {
+      const nextPage = pageRef.current + 1;
+
+      const response = (await apiRequest(
+        `/notifications/paginated?page=${nextPage}&limit=${NOTIFICATION_LIMIT}`,
+      )) as PaginatedNotificationsResponse;
+
+      setNotifications((previous) => {
+        const existingIds = new Set(previous.map((item) => item.id));
+
+        const newItems = response.items.filter(
+          (item) => !existingIds.has(item.id),
+        );
+
+        newItems.forEach((item) => {
+          seenNotificationIds.current.add(item.id);
+        });
+
+        return [...previous, ...newItems];
+      });
+
+      pageRef.current = nextPage;
+      hasMoreRef.current = response.hasMore;
+      setHasMore(response.hasMore);
+    } catch (error) {
+      console.error("Failed to load more notifications:", error);
+      toast.error("Could not load more notifications.");
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }
+
+  // Detect when the user scrolls near the bottom.
+  function handleNotificationScroll(
+    event: React.UIEvent<HTMLDivElement>,
+  ) {
+    const element = event.currentTarget;
+
+    const distanceFromBottom =
+      element.scrollHeight -
+      element.scrollTop -
+      element.clientHeight;
+
+    if (distanceFromBottom < 60) {
+      void loadMoreNotifications();
+    }
+  }
+
   const pageTitle =
     pathname === "/company-admin"
       ? "Dashboard"
@@ -193,6 +298,8 @@ export default function CompanyAdminLayout({
         ? "Post a new job"
         : pathname.startsWith("/company-admin/jobs")
           ? "Job Management"
+          : pathname.startsWith("/company-admin/chat")
+           ? "Chat"
           : pathname.startsWith("/company-admin/applications")
             ? "Applications"
             : pathname.startsWith("/company-admin/candidates")
@@ -273,7 +380,11 @@ export default function CompanyAdminLayout({
         />
       )}
 
-      <aside className={`ca-sidebar ${sidebarOpen ? "ca-sidebar-open" : ""}`}>
+      <aside
+        className={`ca-sidebar ${
+          sidebarOpen ? "ca-sidebar-open" : ""
+        }`}
+      >
         <div className="ca-brand">
           <div className="ca-brand-icon">
             <BriefcaseBusiness size={22} />
@@ -299,6 +410,7 @@ export default function CompanyAdminLayout({
           <nav className="ca-navigation">
             {navigation.map((item) => {
               const Icon = item.icon;
+
               const active =
                 item.href === "/company-admin"
                   ? pathname === item.href
@@ -320,7 +432,10 @@ export default function CompanyAdminLayout({
                   <span>{item.label}</span>
 
                   {active && (
-                    <ChevronRight size={17} className="ca-nav-arrow" />
+                    <ChevronRight
+                      size={17}
+                      className="ca-nav-arrow"
+                    />
                   )}
                 </Link>
               );
@@ -332,6 +447,7 @@ export default function CompanyAdminLayout({
           <div className="ca-help-icon">
             <CircleHelp size={19} />
           </div>
+
           <div>
             <strong>Need help?</strong>
             <p>Contact your system administrator.</p>
@@ -340,7 +456,10 @@ export default function CompanyAdminLayout({
 
         <div className="ca-sidebar-bottom">
           <div className="ca-profile">
-            <div className="ca-avatar">{getInitials(adminName)}</div>
+            <div className="ca-avatar">
+              {getInitials(adminName)}
+            </div>
+
             <div className="ca-profile-info">
               <strong>{adminName}</strong>
               <span>Company Administrator</span>
@@ -369,6 +488,7 @@ export default function CompanyAdminLayout({
               <div className="ca-breadcrumb">
                 Workspace <ChevronRight size={13} /> {pageTitle}
               </div>
+
               <h1>{pageTitle}</h1>
             </div>
           </div>
@@ -380,7 +500,9 @@ export default function CompanyAdminLayout({
                 className="ca-notification-button"
                 aria-label="Notifications"
                 aria-expanded={notificationOpen}
-                onClick={() => setNotificationOpen((previous) => !previous)}
+                onClick={() =>
+                  setNotificationOpen((previous) => !previous)
+                }
               >
                 <Bell size={21} />
 
@@ -396,6 +518,7 @@ export default function CompanyAdminLayout({
                   <div className="ca-notification-header">
                     <div>
                       <h3>Notifications</h3>
+
                       <p>
                         {unreadCount === 0
                           ? "You're all caught up"
@@ -417,7 +540,14 @@ export default function CompanyAdminLayout({
                     )}
                   </div>
 
-                  <div className="ca-notification-list">
+                  <div
+                    className="ca-notification-list"
+                    onScroll={handleNotificationScroll}
+                    style={{
+                      maxHeight: "400px",
+                      overflowY: "auto",
+                    }}
+                  >
                     {notificationLoading ? (
                       <div className="ca-notification-empty">
                         Loading notifications...
@@ -431,38 +561,58 @@ export default function CompanyAdminLayout({
                         </span>
                       </div>
                     ) : (
-                      notifications.map((notification) => (
-                        <div
-                          key={notification.id}
-                          className={`ca-notification-item ${
-                            notification.isRead ? "" : "ca-notification-unread"
-                          }`}
-                        >
-                          <div className="ca-notification-item-icon">
-                            <FileText size={18} />
-                          </div>
+                      <>
+                        {notifications.map((notification) => (
+                          <div
+                            key={notification.id}
+                            className={`ca-notification-item ${
+                              notification.isRead
+                                ? ""
+                                : "ca-notification-unread"
+                            }`}
+                          >
+                            <div className="ca-notification-item-icon">
+                              <FileText size={18} />
+                            </div>
 
-                          <div className="ca-notification-item-content">
-                            <strong>{notification.title}</strong>
-                            <p>{notification.message}</p>
-                            <span>
-                              {formatNotificationDate(notification.createdAt)}
-                            </span>
-                          </div>
+                            <div className="ca-notification-item-content">
+                              <strong>{notification.title}</strong>
+                              <p>{notification.message}</p>
+                              <span>
+                                {formatNotificationDate(
+                                  notification.createdAt,
+                                )}
+                              </span>
+                            </div>
 
-                          {!notification.isRead && (
-                            <button
-                              type="button"
-                              className="ca-notification-read-button"
-                              aria-label="Mark notification as read"
-                              title="Mark as read"
-                              onClick={() => handleMarkAsRead(notification)}
-                            >
-                              <Check size={16} />
-                            </button>
-                          )}
-                        </div>
-                      ))
+                            {!notification.isRead && (
+                              <button
+                                type="button"
+                                className="ca-notification-read-button"
+                                aria-label="Mark notification as read"
+                                title="Mark as read"
+                                onClick={() =>
+                                  handleMarkAsRead(notification)
+                                }
+                              >
+                                <Check size={16} />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+
+                        {loadingMore && (
+                          <div className="ca-notification-empty">
+                            Loading more notifications...
+                          </div>
+                        )}
+
+                        {!hasMore && notifications.length > 0 && (
+                          <div className="ca-notification-empty">
+                            You&apos;re all caught up.
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>

@@ -12,6 +12,10 @@ import { CompanyAdminApplication } from '../users/entities/company-admin-applica
 
 import { Notification } from '../notifications/entities/notification.entity';
 
+import { ChatConversation } from '../chat/entities/chat-conversation.entity';
+import { ChatParticipant } from '../chat/entities/chat-participant.entity';
+import { ChatMessage } from '../chat/entities/chat-message.entity';
+
 
 const AppDataSource = new DataSource({
   type: 'postgres',
@@ -27,6 +31,9 @@ const AppDataSource = new DataSource({
   Experience,
   CompanyAdminApplication,
   Notification,
+  ChatConversation,
+  ChatParticipant,
+  ChatMessage,
 ],
   migrations: [__dirname + '/migrations/*.ts'],
   synchronize: false,
