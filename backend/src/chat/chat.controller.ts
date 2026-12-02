@@ -40,6 +40,41 @@ export class ChatController {
     );
   }
 
+  @Post('companies/:companyId/conversation')
+  @Roles(Role.CANDIDATE)
+  getOrCreateCompanyConversation(
+    @Param('companyId', ParseIntPipe) companyId: number,
+    @CurrentUser() user: AuthenticatedUser,
+  ){
+    return this.chatService.getOrCreateCompanyConversation(
+      companyId,
+      user,
+    );
+  }
+
+  @Post('companies/:companyId/super-admin-conversation')
+  @Roles(Role.SUPER_ADMIN)
+  getOrCreateSuperAdminCompanyConversation(
+  @Param('companyId', ParseIntPipe) companyId: number,
+  @CurrentUser() user: AuthenticatedUser,
+  ) {
+  return this.chatService.getOrCreateSuperAdminCompanyConversation(
+    companyId,
+    user,
+    );
+  }
+
+  // Company Admin starts a conversation with Super Admin.
+  @Post('company/super-admin-conversation')
+  @Roles(Role.COMPANY_ADMIN)
+  getOrCreateCompanyAdminSuperAdminConversation(
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.chatService.getOrCreateCompanyAdminSuperAdminConversation(
+      user,
+    );
+  }
+
   // List conversations where the current user is a participant.
   @Get('conversations')
   @Roles(

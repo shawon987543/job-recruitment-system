@@ -1,6 +1,7 @@
 "use client";
 import { useToastErrorState } from "@/components/ui/toast-message-state";
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import {
   Search,
@@ -15,7 +16,10 @@ import {
   CheckCircle2,
   CalendarDays,
   Mail,
+  MessageCircle,
 } from "lucide-react";
+import { createApplicationConversation } from "@/lib/chat-api";
+
 import { apiRequest } from "@/lib/api";
 
 type ApplicationStatus =
@@ -81,6 +85,10 @@ function getStatusClass(status: ApplicationStatus) {
 
 export default function CandidatesPage() {
   const [applications, setApplications] = useState<Application[]>([]);
+  const router = useRouter();
+
+  const [startingChat, setStartingChat] = useState(false);
+  const [chatError, setChatError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useToastErrorState();
   const [search, setSearch] = useState("");
@@ -108,6 +116,43 @@ export default function CandidatesPage() {
       );
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleMessageCandidate() {
+    if (!selectedCandidate) return;
+
+    // Withdrawn applications cannot open conversations.
+    const availableApplication = selectedCandidate.applications.find(
+      (application) => application.status !== "WITHDRAWN",
+    );
+
+    if (!availableApplication) {
+      setChatError(
+        "No active application is available to start a conversation.",
+      );
+      return;
+    }
+
+    try {
+      setStartingChat(true);
+      setChatError("");
+
+      const conversation = await createApplicationConversation(
+        availableApplication.id,
+      );
+
+      router.push(
+        `/company-admin/chat?conversationId=${conversation.id}`,
+      );
+    } catch (err: unknown) {
+      setChatError(
+        err instanceof Error
+          ? err.message
+          : "Unable to open the conversation. Please try again.",
+      );
+    } finally {
+      setStartingChat(false);
     }
   }
 
@@ -433,6 +478,37 @@ export default function CandidatesPage() {
                   {selectedCandidate.email}
                 </p>
                 <span>Candidate ID: #{selectedCandidate.id}</span>
+              </div>
+
+              <div className="ca-candidates-message-action">
+                <button
+                  type="button"
+                  onClick={() => void handleMessageCandidate()}
+                  disabled={
+                    startingChat ||
+                    !selectedCandidate.applications.some(
+                      (application) => application.status !== "WITHDRAWN",
+                    )
+                  }
+                >
+                  {startingChat ? (
+                    <>
+                      <RefreshCw size={17} className="ca-spinning" />
+                      Opening Chat...
+                    </>
+                  ) : (
+                    <>
+                      <MessageCircle size={17} />
+                      Message Candidate
+                    </>
+                  )}
+                </button>
+
+                {chatError && (
+                  <p className="ca-candidates-chat-error">
+                    {chatError}
+                  </p>
+                )}
               </div>
             </div>
 

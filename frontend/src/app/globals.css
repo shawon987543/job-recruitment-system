@@ -4797,6 +4797,45 @@ a {
   font-size: 11px;
 }
 
+.ca-candidates-message-action {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ca-candidates-message-action button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 8px;
+  background: #2d998c;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.ca-candidates-message-action button:hover:not(:disabled) {
+  background: #247d73;
+}
+
+.ca-candidates-message-action button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ca-candidates-chat-error {
+  margin: 0;
+  color: #dc2626;
+  font-size: 13px;
+}
+
 .ca-candidates-modal-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

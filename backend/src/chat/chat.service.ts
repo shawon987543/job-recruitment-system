@@ -10,7 +10,11 @@ import {
   Repository,
 } from 'typeorm';
 
-import { ChatConversation } from './entities/chat-conversation.entity';
+import {
+  ChatConversation,
+  ChatConversationType,
+} from './entities/chat-conversation.entity';
+
 import { ChatParticipant } from './entities/chat-participant.entity';
 import { ChatMessage } from './entities/chat-message.entity';
 import { ChatGateway } from './chat.gateway';
@@ -29,6 +33,7 @@ import { NotificationType } from '../notifications/entities/notification.entity'
 
 import { ChatConversationApplication } from './entities/chat-conversation-application.entity';
 import { CompanyStatus } from '../common/enums/company-status.enum';
+
 
 @Injectable()
 export class ChatService {
@@ -106,6 +111,49 @@ export class ChatService {
       throw new ForbiddenException(
         'You are not a participant in this conversation.',
       );
+    }
+
+    const account = await this.userRepository.findOne({
+      where: {
+        id: userId,
+        isActive: true,
+      },
+    });
+
+    if (!account) {
+      throw new ForbiddenException('Your account is inactive.');
+    }
+
+    // Additional security for Super Admin-company conversations.
+    if (
+      conversation.type === ChatConversationType.SUPER_ADMIN_COMPANY
+    ) {
+      if (account.role === Role.SUPER_ADMIN) {
+        return conversation;
+      }
+
+      if (
+        account.role !== Role.COMPANY_ADMIN ||
+        account.companyId !== conversation.companyId
+      ) {
+        throw new ForbiddenException(
+          'You cannot access this company conversation.',
+        );
+      }
+
+      const company = await this.companyRepository.findOne({
+        where: {
+          id: conversation.companyId,
+          isActive: true,
+          status: CompanyStatus.APPROVED,
+        },
+      });
+
+      if (!company) {
+        throw new ForbiddenException(
+          'This company is not currently available.',
+        );
+      }
     }
 
     return conversation;
@@ -315,6 +363,175 @@ export class ChatService {
     );
   }
 
+
+  /**
+   * Super Admin starts or opens one shared conversation with a company.
+   * All active Company Admins of that company become participants.
+   */
+  async getOrCreateSuperAdminCompanyConversation(
+    companyId: number,
+    user: AuthenticatedUser,
+  ) {
+    if (user.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException(
+        'Only Super Admin can start this conversation.',
+      );
+    }
+
+    const company = await this.companyRepository.findOne({
+      where: {
+        id: companyId,
+        isActive: true,
+        status: CompanyStatus.APPROVED,
+      },
+    });
+
+    if (!company) {
+      throw new NotFoundException(
+        'Company not found or is not currently available.',
+      );
+    }
+
+    let conversation = await this.conversationRepository.findOne({
+      where: {
+        companyId: company.id,
+        type: ChatConversationType.SUPER_ADMIN_COMPANY,
+      },
+    });
+
+    if (!conversation) {
+      try {
+        conversation = await this.conversationRepository.save(
+          this.conversationRepository.create({
+            type: ChatConversationType.SUPER_ADMIN_COMPANY,
+            candidateId: null,
+            companyId: company.id,
+          }),
+        );
+      } catch (error) {
+        // Another request may have created the conversation simultaneously.
+        conversation = await this.conversationRepository.findOne({
+          where: {
+            companyId: company.id,
+            type: ChatConversationType.SUPER_ADMIN_COMPANY,
+          },
+        });
+
+        if (!conversation) {
+          throw error;
+        }
+      }
+    }
+
+    // Add the Super Admin as a participant.
+    await this.ensureParticipant(
+      conversation.id,
+      user.userId,
+      Role.SUPER_ADMIN,
+    );
+
+    // Add every active Company Admin belonging to this company.
+    const companyAdmins = await this.userRepository.find({
+      where: {
+        companyId: company.id,
+        role: Role.COMPANY_ADMIN,
+        isActive: true,
+      },
+    });
+
+    for (const admin of companyAdmins) {
+      await this.ensureParticipant(
+        conversation.id,
+        admin.id,
+        Role.COMPANY_ADMIN,
+      );
+    }
+
+    return conversation;
+  }
+
+  /**
+   * Company Admin starts or opens the shared conversation with Super Admin.
+   * Active Super Admins become participants in the company conversation.
+   */
+  async getOrCreateCompanyAdminSuperAdminConversation(
+    user: AuthenticatedUser,
+  ) {
+    if (user.role !== Role.COMPANY_ADMIN || user.companyId === null) {
+      throw new ForbiddenException(
+        'Only a Company Admin can start this conversation.',
+      );
+    }
+
+    const company = await this.companyRepository.findOne({
+      where: {
+        id: user.companyId,
+        isActive: true,
+        status: CompanyStatus.APPROVED,
+      },
+    });
+
+    if (!company) {
+      throw new NotFoundException(
+        'Company not found or is not currently available.',
+      );
+    }
+
+    let conversation = await this.conversationRepository.findOne({
+      where: {
+        companyId: company.id,
+        type: ChatConversationType.SUPER_ADMIN_COMPANY,
+      },
+    });
+
+    if (!conversation) {
+      try {
+        conversation = await this.conversationRepository.save(
+          this.conversationRepository.create({
+            type: ChatConversationType.SUPER_ADMIN_COMPANY,
+            candidateId: null,
+            companyId: company.id,
+          }),
+        );
+      } catch (error) {
+        // Another request may have created the conversation simultaneously.
+        conversation = await this.conversationRepository.findOne({
+          where: {
+            companyId: company.id,
+            type: ChatConversationType.SUPER_ADMIN_COMPANY,
+          },
+        });
+
+        if (!conversation) {
+          throw error;
+        }
+      }
+    }
+
+    await this.ensureParticipant(
+      conversation.id,
+      user.userId,
+      Role.COMPANY_ADMIN,
+    );
+
+    const superAdmins = await this.userRepository.find({
+      where: {
+        role: Role.SUPER_ADMIN,
+        isActive: true,
+      },
+    });
+
+    for (const admin of superAdmins) {
+      await this.ensureParticipant(
+        conversation.id,
+        admin.id,
+        Role.SUPER_ADMIN,
+      );
+    }
+
+    return conversation;
+  }
+
   async getMyConversations(userId: number) {
     const participants = await this.participantRepository.find({
       where: { userId },
@@ -333,48 +550,91 @@ export class ChatService {
       order: { updatedAt: 'DESC' },
     });
 
-    return Promise.all(
+    const results = await Promise.all(
       conversations.map(async (conversation) => {
+        const candidateId = conversation.candidateId;
         const [
-          applicationLink,
+          applicationLinks,
           company,
           candidate,
           candidateProfile,
           lastMessage,
           currentParticipant,
         ] = await Promise.all([
-          this.conversationApplicationRepository.findOne({
+          this.conversationApplicationRepository.find({
             where: { conversationId: conversation.id },
             order: { id: 'ASC' },
           }),
+
           this.companyRepository.findOne({
             where: { id: conversation.companyId },
           }),
-          this.userRepository.findOne({
-            where: { id: conversation.candidateId },
-          }),
-          this.candidateProfileRepository.findOne({
-            where: { user: { id: conversation.candidateId } },
-          }),
+
+          candidateId !== null
+            ? this.userRepository.findOne({
+                where: { id: candidateId },
+              })
+            : Promise.resolve(null),
+
+          candidateId !== null
+            ? this.candidateProfileRepository.findOne({
+                where: {
+                  user: { id: candidateId },
+                },
+              })
+            : Promise.resolve(null),
+
           this.messageRepository.findOne({
             where: { conversationId: conversation.id },
             order: { id: 'DESC' },
           }),
+
           this.participantRepository.findOne({
-            where: { conversationId: conversation.id, userId },
+            where: {
+              conversationId: conversation.id,
+              userId,
+            },
           }),
         ]);
 
-        const application = applicationLink
-          ? await this.applicationRepository.findOne({
-              where: { id: applicationLink.applicationId },
-            })
-          : null;
-        const job = application
-          ? await this.jobRepository.findOne({
+        // Load all applications linked to this conversation.
+        const applications = await Promise.all(
+          applicationLinks.map(async (link) => {
+            const application = await this.applicationRepository.findOne({
+              where: { id: link.applicationId },
+            });
+
+            if (!application) {
+              return null;
+            }
+
+            const job = await this.jobRepository.findOne({
               where: { id: application.jobId },
-            })
-          : null;
+            });
+
+            return {
+              id: application.id,
+              status: application.status,
+              appliedAt: application.appliedAt,
+              job: job
+                ? {
+                    id: job.id,
+                    title: job.title,
+                    location: job.location,
+                    jobType: job.jobType,
+                  }
+                : null,
+            };
+          }),
+        );
+
+        const validApplications = applications.filter(
+          (application) => application !== null,
+        );
+
+        // Keep the first linked application for frontend compatibility.
+        const primaryApplication = validApplications[0] ?? null;
+        const primaryJob = primaryApplication?.job ?? null;
 
         const unreadQuery = this.messageRepository
           .createQueryBuilder('message')
@@ -384,47 +644,53 @@ export class ChatService {
           .andWhere('message.senderId != :userId', { userId });
 
         if (currentParticipant?.lastReadAt) {
-          unreadQuery.andWhere('message.createdAt > :lastReadAt', {
-            lastReadAt: currentParticipant.lastReadAt,
-          });
+          unreadQuery.andWhere(
+            'message.createdAt > :lastReadAt',
+            { lastReadAt: currentParticipant.lastReadAt },
+          );
         }
 
         const unreadCount = await unreadQuery.getCount();
 
         return {
           id: conversation.id,
-          applicationId: application?.id ?? null,
-          jobId: job?.id ?? null,
+          type: conversation.type,
+          applicationId: primaryApplication?.id ?? null,
+          jobId: primaryJob?.id ?? null,
           candidateId: conversation.candidateId,
           companyId: conversation.companyId,
           createdAt: conversation.createdAt,
           updatedAt: conversation.updatedAt,
+
           candidate: candidate
             ? {
                 id: candidate.id,
                 name: candidate.name,
                 email: candidate.email,
-                profilePictureUrl: candidateProfile?.profilePictureUrl ?? null,
+                profilePictureUrl:
+                  candidateProfile?.profilePictureUrl ?? null,
               }
             : null,
+
           company: company
-            ? { id: company.id, name: company.name }
-            : null,
-          job: job
             ? {
-                id: job.id,
-                title: job.title,
-                location: job.location,
-                jobType: job.jobType,
+                id: company.id,
+                name: company.name,
               }
             : null,
-          application: application
+
+          job: primaryJob,
+
+          application: primaryApplication
             ? {
-                id: application.id,
-                status: application.status,
-                appliedAt: application.appliedAt,
+                id: primaryApplication.id,
+                status: primaryApplication.status,
+                appliedAt: primaryApplication.appliedAt,
               }
             : null,
+
+          applications: validApplications,
+
           lastMessage: lastMessage
             ? {
                 id: lastMessage.id,
@@ -433,11 +699,15 @@ export class ChatService {
                 createdAt: lastMessage.createdAt,
               }
             : null,
+
           unreadCount,
         };
       }),
     );
+
+    return results;
   }
+
 
 
   async getMessages(
@@ -537,15 +807,20 @@ await Promise.all(
 
 
   async markAsRead(conversationId: number, userId: number) {
-    await this.ensureConversationAccess(conversationId, userId);
+  await this.ensureConversationAccess(conversationId, userId);
 
-    await this.participantRepository.update(
-      { conversationId, userId },
-      { lastReadAt: new Date() },
-    );
+  await this.participantRepository
+    .createQueryBuilder()
+    .update()
+    .set({
+      lastReadAt: () => 'CURRENT_TIMESTAMP',
+    })
+    .where('"conversationId" = :conversationId', { conversationId })
+    .andWhere('"userId" = :userId', { userId })
+    .execute();
 
-    return { message: 'Conversation marked as read.' };
-  }
+  return { message: 'Conversation marked as read.' };
+}
 
   async joinAsSuperAdmin(
     conversationId: number,

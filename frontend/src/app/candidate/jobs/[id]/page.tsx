@@ -19,8 +19,10 @@ import {
   RefreshCw,
   Bookmark,
   Share2,
+  MessageCircle,
 } from "lucide-react";
 import { apiRequest } from "@/lib/api";
+import { createCompanyConversation } from "@/lib/chat-api";
 import RichTextContent from "@/components/ui/rich-text-content";
 import Skeleton from "@/components/ui/skeleton";
 import "./job-details.css";
@@ -145,6 +147,9 @@ export default function JobDetailsPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const jobId = params.id;
+
+  const [startingChat, setStartingChat] = useState(false);
+  const [chatError, setChatError] = useState("");
 
   const [job, setJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(true);
@@ -279,6 +284,34 @@ export default function JobDetailsPage() {
       }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleMessageCompany = async () => {
+    if (!job) return;
+
+    if (!sessionStorage.getItem("access_token")) {
+      router.push("/login");
+      return;
+    }
+
+    setStartingChat(true);
+    setChatError("");
+
+    try {
+      const conversation = await createCompanyConversation(job.companyId);
+
+      router.push(
+        `/candidate/chat?conversationId=${conversation.id}`,
+      );
+    } catch (err) {
+      setChatError(
+        err instanceof Error
+          ? err.message
+          : "Unable to start a conversation. Please try again.",
+      );
+    } finally {
+      setStartingChat(false);
     }
   };
 
@@ -461,6 +494,35 @@ export default function JobDetailsPage() {
                     <strong>{formatDate(job.createdAt)}</strong>
                   </div>
                 </div>
+
+                {chatError && (
+                  <div className="apply-message apply-error">
+                    <AlertCircle size={17} />
+                    {chatError}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  className="apply-now-button"
+                  onClick={() => void handleMessageCompany()}
+                  disabled={startingChat}
+                >
+                  {startingChat ? (
+                    <>
+                      <RefreshCw
+                        size={18}
+                        className="job-details-spinner"
+                      />
+                      Opening chat...
+                    </>
+                  ) : (
+                    <>
+                      <MessageCircle size={18} />
+                      Message company
+                    </>
+                  )}
+                </button>
 
                 {checkingApplication ? (
                   <div className="apply-job-loading" aria-busy="true">

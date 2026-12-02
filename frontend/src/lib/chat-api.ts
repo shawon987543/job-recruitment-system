@@ -23,6 +23,7 @@ export interface ChatApplication {
   id: number;
   status: string;
   appliedAt: string;
+  job?: ChatJob | null;
 }
 
 export interface ChatLastMessage {
@@ -32,20 +33,26 @@ export interface ChatLastMessage {
   createdAt: string;
 }
 
+export type ChatConversationType =
+  | "CANDIDATE_COMPANY"
+  | "SUPER_ADMIN_COMPANY";
+
+
 export interface ChatConversation {
   id: number;
-  applicationId: number;
-  jobId: number;
-  candidateId: number;
+  type: ChatConversationType;
+  applicationId: number | null;
+  jobId: number | null;
+  candidateId: number | null;
   companyId: number;
   createdAt: string;
   updatedAt: string;
 
-  // Enriched conversation details returned by GET /chat/conversations
-  candidate?: ChatPerson;
-  company?: ChatCompany;
-  job?: ChatJob;
-  application?: ChatApplication;
+  candidate?: ChatPerson | null;
+  company?: ChatCompany | null;
+  job?: ChatJob | null;
+  application?: ChatApplication | null;
+  applications?: ChatApplication[];
   lastMessage?: ChatLastMessage | null;
   unreadCount?: number;
 }
@@ -85,6 +92,40 @@ export async function createApplicationConversation(
 ): Promise<ChatConversation> {
   return (await apiRequest(
     `/chat/applications/${applicationId}/conversation`,
+    {
+      method: "POST",
+    },
+  )) as ChatConversation;
+}
+
+export async function createSuperAdminCompanyConversation(
+  companyId: number,
+): Promise<ChatConversation> {
+  return (await apiRequest(
+    `/chat/companies/${companyId}/super-admin-conversation`,
+    {
+      method: "POST",
+    },
+  )) as ChatConversation;
+}
+
+
+export async function createCompanyAdminSuperAdminConversation(): Promise<ChatConversation> {
+  return (await apiRequest(
+    "/chat/company/super-admin-conversation",
+    {
+      method: "POST",
+    },
+  )) as ChatConversation;
+}
+
+
+
+export async function createCompanyConversation(
+  companyId: number,
+): Promise<ChatConversation> {
+  return (await apiRequest(
+    `/chat/companies/${companyId}/conversation`,
     {
       method: "POST",
     },

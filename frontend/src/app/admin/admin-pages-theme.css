@@ -37,6 +37,26 @@
 .admin-pages-theme .admin-logout { background: #fff3f1; color: #b74b43; }
 .admin-pages-theme .admin-logout:hover { background: #ffe9e6; }
 
+.admin-chat-page .admin-chat-topbar-actions { display: flex; flex: 0 0 auto; align-items: center; margin-left: auto; }
+.admin-chat-page .admin-chat-heading { margin: 0 0 22px; }
+.admin-chat-page .admin-chat-heading h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; color: #183b32; font-size: 23px; font-weight: 750; }
+.admin-chat-page .admin-chat-heading h2 svg { color: var(--admin-teal); }
+.admin-chat-page .admin-chat-heading p { margin: 0; color: #72807b; font-size: 14px; line-height: 1.6; }
+.admin-chat-page .admin-chat-launch-panel { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; padding: 18px; border: 1px solid #e2eeea; border-radius: 14px; background: #fff; box-shadow: 0 4px 14px rgba(30, 83, 76, .025); }
+.admin-chat-page .admin-chat-company-select { width: min(420px, 100%); min-height: 44px; padding: 0 13px; border: 1px solid #d5e4df; border-radius: 9px; background: #fff; color: #263b35; font: inherit; }
+.admin-chat-page .admin-chat-company-select:focus-visible { outline: 3px solid #2d998c33; border-color: var(--admin-teal); }
+.admin-chat-page .admin-chat-open-button { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; padding: 0 18px; border: 0; border-radius: 9px; background: var(--admin-teal); color: #fff; font: inherit; font-weight: 700; cursor: pointer; transition: background .18s ease, opacity .18s ease; }
+.admin-chat-page .admin-chat-open-button:hover:not(:disabled) { background: var(--admin-teal-deep); }
+.admin-chat-page .admin-chat-open-button:disabled { opacity: .58; cursor: not-allowed; }
+.admin-chat-page .admin-chat-error { margin: 0 0 16px; padding: 12px 15px; border: 1px solid #fecaca; border-radius: 10px; background: #fef2f2; color: #991b1b; }
+.admin-chat-page .admin-chat-empty { margin: 0 0 16px; color: #72807b; }
+
+@media (max-width: 600px) {
+  .admin-chat-page .admin-chat-launch-panel { align-items: stretch; flex-direction: column; }
+  .admin-chat-page .admin-chat-company-select,
+  .admin-chat-page .admin-chat-open-button { width: 100%; }
+}
+
 .admin-pages-theme .admin-main { min-width: 0; background: #f3f8f7; }
 .admin-pages-theme .admin-topbar {
   position: relative;

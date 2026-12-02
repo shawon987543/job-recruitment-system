@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   BriefcaseBusiness,
   FileText,
+  MessageCircle,
   BarChart3,
   Settings,
   LogOut,
@@ -57,6 +58,13 @@ const navigation = [
     href: "/admin/jobs",
     icon: BriefcaseBusiness,
   },
+
+    {
+    label: "Chat",
+    href: "/admin/chat",
+    icon: MessageCircle,
+  },
+  
   {
     label: "Applications",
     href: "/admin/applications",

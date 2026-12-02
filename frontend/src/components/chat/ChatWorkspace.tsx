@@ -8,7 +8,6 @@ import {
   Paperclip,
   Search,
   Send,
-  UserRound,
 } from "lucide-react";
 
 import {
@@ -18,6 +17,7 @@ import {
   getChatMessages,
   sendChatMessage,
   markChatConversationAsRead,
+  createCompanyAdminSuperAdminConversation,
 } from "@/lib/chat-api";
 
 import {
@@ -37,6 +37,20 @@ interface SessionUser {
   userId?: number;
   name?: string;
   role?: string;
+}
+
+function resolveProfilePictureUrl(pictureUrl?: string | null) {
+  if (!pictureUrl) return null;
+
+  try {
+    const apiUrl =
+      process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000/api";
+    const serverUrl = apiUrl.replace(/\/api\/?$/, "");
+
+    return new URL(pictureUrl, `${serverUrl}/`).toString();
+  } catch {
+    return pictureUrl;
+  }
 }
 
 export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
@@ -149,7 +163,12 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
         socket.on("chat:message:new", handleNewMessage);
         socket.on("connect", handleSocketConnect);
 
-        const data = await getMyConversations();
+      // Ensure Company Admin has access to the shared Super Admin conversation.
+        if (role === "COMPANY_ADMIN") {
+        await createCompanyAdminSuperAdminConversation();
+          }
+
+          const data = await getMyConversations();
 
         if (!isMounted) return;
 
@@ -316,11 +335,19 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
     }
   }
 
+  function getConversationDisplayName(conversation: ChatConversation) {
+    if (conversation.type === "SUPER_ADMIN_COMPANY") {
+      return conversation.company?.name ?? "Company";
+    }
+
+    return role === "CANDIDATE"
+      ? conversation.company?.name ?? "Company"
+      : conversation.candidate?.name ?? "Candidate";
+  }
+
   const filteredConversations = conversations.filter((conversation) => {
-    const otherPartyName =
-      role === "CANDIDATE"
-        ? conversation.company?.name
-        : conversation.candidate?.name;
+
+    const otherPartyName = getConversationDisplayName(conversation);
 
     const searchableText = [
       otherPartyName,
@@ -335,20 +362,23 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
   });
 
   const otherPartyName = selectedConversation
-    ? role === "CANDIDATE"
-      ? selectedConversation.company?.name ?? "Company"
-      : selectedConversation.candidate?.name ?? "Candidate"
-    : "";
+  ? getConversationDisplayName(selectedConversation)
+  : "";
 
   const otherPartyEmail =
-    role === "CANDIDATE"
+    selectedConversation?.type === "SUPER_ADMIN_COMPANY"
       ? ""
-      : selectedConversation?.candidate?.email ?? "";
+      : role === "CANDIDATE"
+        ? ""
+        : selectedConversation?.candidate?.email ?? "";
 
   const otherPartyPicture =
+    selectedConversation?.type === "SUPER_ADMIN_COMPANY" ||
     role === "CANDIDATE"
       ? null
-      : selectedConversation?.candidate?.profilePictureUrl ?? null;
+      : resolveProfilePictureUrl(
+          selectedConversation?.candidate?.profilePictureUrl,
+        );
 
   function getInitials(name: string) {
     return name
@@ -404,16 +434,14 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
               <div className="chat-list-message">
                 {conversations.length === 0
                   ? role === "CANDIDATE"
-                    ? "Apply for a job to start a conversation with a company."
-                    : "Conversations will appear here when candidates apply."
+                    ? "Start a conversation with a company from its job details page."
+                    : "Conversations will appear here when candidates contact your company."
                   : "No conversations match your search."}
               </div>
             ) : (
               filteredConversations.map((conversation) => {
-                const personName =
-                  role === "CANDIDATE"
-                    ? conversation.company?.name ?? "Company"
-                    : conversation.candidate?.name ?? "Candidate";
+                
+                const personName = getConversationDisplayName(conversation);
 
                 const isSelected =
                   conversation.id === selectedConversationId;
@@ -431,11 +459,18 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
                   >
                     <div className="chat-avatar">
                       {role !== "CANDIDATE" &&
-                      conversation.candidate?.profilePictureUrl ? (
+                      resolveProfilePictureUrl(
+                        conversation.candidate?.profilePictureUrl,
+                      ) ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
-                          src={conversation.candidate.profilePictureUrl}
+                          src={resolveProfilePictureUrl(
+                            conversation.candidate?.profilePictureUrl,
+                          )!}
                           alt={personName}
+                          onError={(event) => {
+                            event.currentTarget.style.display = "none";
+                          }}
                         />
                       ) : (
                         getInitials(personName || "C")
@@ -455,7 +490,12 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
                       </div>
 
                       <p className="chat-job-title">
-                        {conversation.job?.title ?? "Job application"}
+                        {conversation.type === "SUPER_ADMIN_COMPANY"
+                          ? "Company administration"
+                          : conversation.job?.title ??
+                            (conversation.applications?.length
+                              ? "Application conversation"
+                              : "Company conversation")}
                       </p>
 
                       <div className="chat-conversation-bottomline">
@@ -487,7 +527,13 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
                   <div className="chat-avatar">
                     {otherPartyPicture ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={otherPartyPicture} alt={otherPartyName} />
+                      <img
+                        src={otherPartyPicture}
+                        alt={otherPartyName}
+                        onError={(event) => {
+                          event.currentTarget.style.display = "none";
+                        }}
+                      />
                     ) : (
                       getInitials(otherPartyName || "C")
                     )}
@@ -495,7 +541,14 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
 
                   <div>
                     <h2>{otherPartyName}</h2>
-                    <p>{selectedConversation.job?.title ?? "Job application"}</p>
+                    <p>
+                      {selectedConversation.type === "SUPER_ADMIN_COMPANY"
+                        ? "Company administration"
+                        : selectedConversation.job?.title ??
+                          (selectedConversation.applications?.length
+                            ? "Application conversation"
+                            : "Company conversation")}
+                    </p>
                   </div>
                 </div>
 
@@ -509,7 +562,11 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
                 <div className="chat-start-note">
                   <MessageCircle size={17} />
                   <span>
-                    This conversation is connected to your job application.
+                    {selectedConversation.type === "SUPER_ADMIN_COMPANY"
+                      ? "You are chatting with the company administration team."
+                      : selectedConversation.applications?.length
+                        ? "This conversation is connected to your job application."
+                        : "You are chatting directly with this company."}
                   </span>
                 </div>
 
@@ -523,7 +580,10 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
                       <MessageCircle size={25} />
                     </div>
                     <h3>Start a conversation</h3>
-                    <p>Send a message to begin discussing this application.</p>
+                    <p>
+                      Send a message to start your conversation with{" "}
+                      {otherPartyName}.
+                    </p>
                   </div>
                 ) : (
                   messages.map((message) => {
@@ -607,7 +667,13 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
                 <div className="chat-avatar chat-avatar-large">
                   {otherPartyPicture ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={otherPartyPicture} alt={otherPartyName} />
+                    <img
+                      src={otherPartyPicture}
+                      alt={otherPartyName}
+                      onError={(event) => {
+                        event.currentTarget.style.display = "none";
+                      }}
+                    />
                   ) : (
                     getInitials(otherPartyName || "C")
                   )}
@@ -616,62 +682,68 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
                 <h3>{otherPartyName}</h3>
                 {otherPartyEmail && <p>{otherPartyEmail}</p>}
                 <span className="chat-contact-role">
-                  {role === "CANDIDATE" ? "Company" : "Candidate"}
+                  {selectedConversation?.type === "SUPER_ADMIN_COMPANY"
+                    ? "Company Admin Team"
+                    : role === "CANDIDATE"
+                      ? "Company"
+                      : "Candidate"}
                 </span>
               </div>
 
-              <div className="chat-detail-section">
-                <span className="chat-detail-label">JOB INFORMATION</span>
-                <div className="chat-detail-item">
-                  <BriefcaseBusiness size={18} />
-                  <div>
-                    <strong>{selectedConversation.job?.title ?? "Job"}</strong>
-                    <span>Position applied for</span>
+              {selectedConversation.job && (
+                <div className="chat-detail-section">
+                  <span className="chat-detail-label">JOB INFORMATION</span>
+                  <div className="chat-detail-item">
+                    <BriefcaseBusiness size={18} />
+                    <div>
+                      <strong>{selectedConversation.job.title}</strong>
+                      <span>Position applied for</span>
+                    </div>
                   </div>
                 </div>
+              )}
 
+              <div className="chat-detail-section">
+                <span className="chat-detail-label">COMPANY INFORMATION</span>
                 <div className="chat-detail-item">
                   <Building2 size={18} />
                   <div>
-                    <strong>
-                      {selectedConversation.company?.name ?? "Company"}
-                    </strong>
+                    <strong>{selectedConversation.company?.name ?? "Company"}</strong>
                     <span>Company</span>
                   </div>
                 </div>
               </div>
 
-              <div className="chat-detail-section">
-                <span className="chat-detail-label">APPLICATION</span>
-                <div className="chat-application-status">
-                  <span>Status</span>
-                  <strong>
-                    {selectedConversation.application?.status ?? "Pending"}
-                  </strong>
-                </div>
-
-                <div className="chat-application-status">
-                  <span>Application ID</span>
-                  <strong>#{selectedConversation.applicationId}</strong>
-                </div>
-
-                {selectedConversation.application?.appliedAt && (
+              {selectedConversation.application && (
+                <div className="chat-detail-section">
+                  <span className="chat-detail-label">APPLICATION</span>
                   <div className="chat-application-status">
-                    <span>Applied on</span>
-                    <strong>
-                      {formatConversationDate(
-                        selectedConversation.application.appliedAt,
-                      )}
-                    </strong>
+                    <span>Status</span>
+                    <strong>{selectedConversation.application.status}</strong>
                   </div>
-                )}
-              </div>
+                  <div className="chat-application-status">
+                    <span>Application ID</span>
+                    <strong>#{selectedConversation.application.id}</strong>
+                  </div>
+                  {selectedConversation.application.appliedAt && (
+                    <div className="chat-application-status">
+                      <span>Applied on</span>
+                      <strong>
+                        {formatConversationDate(selectedConversation.application.appliedAt)}
+                      </strong>
+                    </div>
+                  )}
+                  {(selectedConversation.applications?.length ?? 0) > 1 && (
+                    <div className="chat-application-status">
+                      <span>Linked applications</span>
+                      <strong>{selectedConversation.applications?.length}</strong>
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           ) : (
-            <div className="chat-details-empty">
-              <UserRound size={24} />
-              <p>Select a conversation to view its details.</p>
-            </div>
+            <div className="chat-list-message">Select a conversation to see details.</div>
           )}
         </aside>
       </section>
