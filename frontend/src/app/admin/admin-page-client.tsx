@@ -14,6 +14,8 @@ import {
   Menu,
 } from "lucide-react";
 
+import AdminChatShortcut from "@/components/admin/AdminChatShortcut";
+
 import { StatsSkeleton } from "@/components/ui/stats-skeleton";
 import { DetailSkeleton } from "@/components/ui/detail-skeleton";
 
@@ -357,7 +359,11 @@ function AdminPageContent({
                 : "Monitor and manage your recruitment platform"}
             </p>
           </div>
+
+          <div className="admin-topbar-actions">
+          <AdminChatShortcut />
           <AdminNotifications />
+          </div>
         </header>
 
         {/* Main Content */}

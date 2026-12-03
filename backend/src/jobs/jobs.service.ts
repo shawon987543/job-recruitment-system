@@ -12,7 +12,7 @@ import { In, Repository } from 'typeorm';
 import { Job, JobStatus } from './entities/job.entity';
 import { CreateJobDto } from './dto/create-job.dto';
 import { UpdateJobDto } from './dto/update-job.dto';
-import { SearchJobsDto } from './dto/search-jobs.dto';
+import { DatePosted, SearchJobsDto } from './dto/search-jobs.dto';
 
 import { Company } from '../companies/entities/company.entity';
 import { CompanyStatus } from '../common/enums/company-status.enum';
@@ -249,7 +249,17 @@ export class JobsService {
   // PUBLIC: BROWSE AND SEARCH JOBS
   // ==========================================
 
-  async findPublicJobs(filters: SearchJobsDto = {}) {
+    async findPublicJobs(filters: SearchJobsDto = {}) {
+    if (
+      filters.minSalary !== undefined &&
+      filters.maxSalary !== undefined &&
+      filters.minSalary > filters.maxSalary
+    ) {
+      throw new BadRequestException(
+        'Minimum salary cannot be greater than maximum salary.',
+      );
+    }
+
     const companyIds = await this.getApprovedCompanyIds();
 
     if (companyIds.length === 0) {
@@ -268,25 +278,93 @@ export class JobsService {
         '(job.deadline IS NULL OR job.deadline >= CURRENT_DATE)',
       );
 
-    // Search by job title
+    // 1. Search by job title
     if (filters.title?.trim()) {
       query.andWhere('job.title ILIKE :title', {
         title: `%${filters.title.trim()}%`,
       });
     }
 
-    // Filter by job type
+    // 2. Filter by category
+    if (filters.category?.trim()) {
+      query.andWhere('job.category ILIKE :category', {
+        category: filters.category.trim(),
+      });
+    }
+
+    // 3. Filter by location
+    if (filters.location?.trim()) {
+      query.andWhere('job.location ILIKE :location', {
+        location: `%${filters.location.trim()}%`,
+      });
+    }
+
+    // 4. Filter by job type
     if (filters.jobType) {
       query.andWhere('job.jobType = :jobType', {
         jobType: filters.jobType,
       });
     }
 
-    // Filter by location
-    if (filters.location?.trim()) {
-      query.andWhere('job.location ILIKE :location', {
-        location: `%${filters.location.trim()}%`,
-      });
+    // 5. Filter by experience level
+    if (filters.experienceLevel) {
+      query.andWhere(
+        'job.experienceLevel = :experienceLevel',
+        {
+          experienceLevel: filters.experienceLevel,
+        },
+      );
+    }
+
+    // 6. Filter by date posted
+    if (filters.datePosted) {
+      const dateIntervals: Record<DatePosted, string> = {
+        [DatePosted.LAST_24_HOURS]: '1 day',
+        [DatePosted.LAST_7_DAYS]: '7 days',
+        [DatePosted.LAST_30_DAYS]: '30 days',
+      };
+
+      query.andWhere(
+        `job.createdAt >= NOW() - INTERVAL '${dateIntervals[filters.datePosted]}'`,
+      );
+    }
+
+    // 7. Filter by salary range
+    if (filters.minSalary !== undefined) {
+      query.andWhere(
+        '(job.salaryMax IS NULL OR job.salaryMax >= :minSalary)',
+        { minSalary: filters.minSalary },
+      );
+    }
+
+    if (filters.maxSalary !== undefined) {
+      query.andWhere(
+        '(job.salaryMin IS NULL OR job.salaryMin <= :maxSalary)',
+        { maxSalary: filters.maxSalary },
+      );
+    }
+
+    // 8. Filter by tags (comma-separated search values)
+    if (filters.tags?.trim()) {
+      const tags = [
+        ...new Set(
+          filters.tags
+            .split(',')
+            .map((tag) => tag.trim().toLowerCase())
+            .filter(Boolean),
+        ),
+      ];
+
+      if (tags.length > 0) {
+        query.andWhere(
+            `EXISTS (
+            SELECT 1
+            FROM unnest(job.tags) AS t(value)
+            WHERE LOWER(t.value) = ANY(:tags)
+          )`,
+          { tags },
+        );
+      }
     }
 
     const jobs = await query
@@ -297,7 +375,6 @@ export class JobsService {
       return [];
     }
 
-    // Get company names for the returned jobs
     const companyIdsForJobs = [
       ...new Set(jobs.map((job) => job.companyId)),
     ];

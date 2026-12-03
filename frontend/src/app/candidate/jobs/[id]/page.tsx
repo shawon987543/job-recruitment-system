@@ -162,6 +162,7 @@ export default function JobDetailsPage() {
   const [application, setApplication] = useState<Application | null>(null);
   const [checkingApplication, setCheckingApplication] = useState(true);
   const [isSaved, setIsSaved] = useState(false);
+  const [activeJobTab, setActiveJobTab] = useState<"overview" | "requirements">("overview");
 
   const fetchJob = useCallback(async () => {
     if (!jobId || !/^\d+$/.test(jobId)) {
@@ -395,38 +396,57 @@ export default function JobDetailsPage() {
           <div className="job-details-layout">
             <div className="job-details-main">
               <section className="job-details-card">
-                <div className="job-details-tabs"><a href="#overview" className="active">Overview</a><a href="#requirements">Requirements</a></div>
+                <div className="job-details-tabs" role="tablist" aria-label="Job details">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeJobTab === "overview"}
+                    aria-controls="job-details-panel"
+                    className={activeJobTab === "overview" ? "active" : ""}
+                    onClick={() => setActiveJobTab("overview")}
+                  >
+                    Overview
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeJobTab === "requirements"}
+                    aria-controls="job-details-panel"
+                    className={activeJobTab === "requirements" ? "active" : ""}
+                    onClick={() => setActiveJobTab("requirements")}
+                  >
+                    Requirements
+                  </button>
+                </div>
+
                 <div className="job-details-section-heading">
                   <div className="job-details-section-icon">
-                    <FileText size={21} />
+                    {activeJobTab === "overview" ? (
+                      <FileText size={21} />
+                    ) : (
+                      <ListChecks size={21} />
+                    )}
                   </div>
-                  <h2>Job Description</h2>
+                  <h2>{activeJobTab === "overview" ? "Job Description" : "Job Requirements"}</h2>
                 </div>
 
-                <div className="job-details-content" id="overview">
-                  {job.description?.trim() ? (
-                    <RichTextContent
-                      html={job.description}
-                      className="job-details-text"
-                    />
-                  ) : (
-                    <p className="job-details-muted">
-                      No job description provided.
-                    </p>
-                  )}
-                </div>
-              </section>
-
-              <section className="job-details-card" id="requirements">
-                <div className="job-details-section-heading">
-                  <div className="job-details-section-icon">
-                    <ListChecks size={21} />
-                  </div>
-                  <h2>Job Requirements</h2>
-                </div>
-
-                <div className="job-details-content">
-                  {job.requirements?.trim() ? (
+                <div
+                  className="job-details-content"
+                  id="job-details-panel"
+                  role="tabpanel"
+                >
+                  {activeJobTab === "overview" ? (
+                    job.description?.trim() ? (
+                      <RichTextContent
+                        html={job.description}
+                        className="job-details-text"
+                      />
+                    ) : (
+                      <p className="job-details-muted">
+                        No job description provided.
+                      </p>
+                    )
+                  ) : job.requirements?.trim() ? (
                     <RichTextContent
                       html={job.requirements}
                       className="job-details-text"

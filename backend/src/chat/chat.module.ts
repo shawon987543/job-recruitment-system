@@ -19,11 +19,13 @@ import { AuthModule } from '../auth/auth.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 import { ChatConversationApplication } from './entities/chat-conversation-application.entity';
+import { CloudinaryModule } from '../cloudinary/cloudinary.module';
 
 @Module({
   imports: [
     AuthModule,
     NotificationsModule,
+    CloudinaryModule,
 
     TypeOrmModule.forFeature([
         ChatConversation,

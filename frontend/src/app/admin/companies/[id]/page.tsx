@@ -521,30 +521,35 @@ export default function CompanyDetailsPage() {
       />
 
       <main className="admin-main">
-        <header className="admin-topbar">
-          <button
-            className="admin-menu-button"
-            onClick={() => setMenuOpen(true)}
-            aria-label="Open menu"
-          >
-            <Menu size={22} />
-          </button>
-
-          <div>
-            <h1 style={{ margin: 0 }}>Company Details</h1>
-            <AdminNotifications />
-
-            <p
-              style={{
-                margin: "4px 0 0",
-                color: "#64748b",
-                fontSize: 13,
-              }}
+        
+          <header className="admin-topbar">
+            <button
+              className="admin-menu-button"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Open menu"
             >
-              Super Admin / Companies / Details
-            </p>
-          </div>
-        </header>
+              <Menu size={22} />
+            </button>
+
+            <div className="admin-company-header-title">
+              <h1 style={{ margin: 0 }}>Company Details</h1>
+
+              <p
+                style={{
+                  margin: "4px 0 0",
+                  color: "#64748b",
+                  fontSize: 13,
+                }}
+              >
+                Super Admin / Companies / Details
+              </p>
+            </div>
+
+            <div className="admin-company-header-notifications">
+              <AdminNotifications />
+            </div>
+          </header>
+
 
         <section className="admin-content company-detail-content">
           <button

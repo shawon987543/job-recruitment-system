@@ -11,6 +11,13 @@ import { richTextHasContent, sanitizeRichText } from "@/lib/rich-text";
 
 type JobType = "FULL_TIME" | "PART_TIME" | "CONTRACT" | "INTERNSHIP" | "REMOTE";
 
+type ExperienceLevel =
+  | "ENTRY_LEVEL"
+  | "JUNIOR"
+  | "MID_LEVEL"
+  | "SENIOR"
+  | "EXECUTIVE";
+
 interface Job {
   id: number;
   title: string;
@@ -21,6 +28,9 @@ interface Job {
   salaryMin: number | null;
   salaryMax: number | null;
   deadline: string | null;
+  category: string | null;
+  experienceLevel: ExperienceLevel | null;
+  tags: string[];
 }
 
 interface JobForm {
@@ -32,6 +42,9 @@ interface JobForm {
   salaryMin: string;
   salaryMax: string;
   deadline: string;
+  category: string;
+  experienceLevel: ExperienceLevel;
+  tags: string;
 }
 
 const emptyForm: JobForm = {
@@ -39,6 +52,9 @@ const emptyForm: JobForm = {
   description: "",
   requirements: "",
   location: "",
+  category: "",
+  experienceLevel: "ENTRY_LEVEL",
+  tags: "",
   jobType: "FULL_TIME",
   salaryMin: "",
   salaryMax: "",
@@ -89,11 +105,14 @@ export default function EditCompanyJobPage() {
             description: job.description ?? "",
             requirements: job.requirements ?? "",
             location: job.location,
+            category: job.category ?? "",
+            experienceLevel: job.experienceLevel ?? "ENTRY_LEVEL",
+            tags: Array.isArray(job.tags) ? job.tags.join(", ") : "",
             jobType: job.jobType,
             salaryMin: job.salaryMin?.toString() ?? "",
             salaryMax: job.salaryMax?.toString() ?? "",
             deadline: job.deadline?.slice(0, 10) ?? "",
-          });
+      });
         }
       } catch (loadError) {
         if (active) {
@@ -124,8 +143,14 @@ export default function EditCompanyJobPage() {
     const salaryMin = form.salaryMin.trim() ? Number(form.salaryMin) : undefined;
     const salaryMax = form.salaryMax.trim() ? Number(form.salaryMax) : undefined;
 
-    if (!title || !location || !richTextHasContent(description) || !richTextHasContent(requirements)) {
-      setError("Complete the job title, location, description, and requirements.");
+          if (
+        !title ||
+        !location ||
+        !form.category.trim() ||
+        !richTextHasContent(description) ||
+        !richTextHasContent(requirements)
+      ) {
+  setError("Complete the job title, category, location, description, and requirements.");
       return;
     }
     if (title.length > 200 || location.length > 200) {
@@ -153,6 +178,14 @@ export default function EditCompanyJobPage() {
           location,
           description,
           requirements,
+          category: form.category.trim(),
+          experienceLevel: form.experienceLevel,
+          tags: [...new Set(
+            form.tags
+              .split(",")
+              .map((tag) => tag.trim())
+              .filter(Boolean)
+          )],
           jobType: form.jobType,
           salaryMin,
           salaryMax,
@@ -203,11 +236,48 @@ export default function EditCompanyJobPage() {
                 <label className="jm-field jm-full">Job title *<input required maxLength={200} value={form.title} onChange={(event) => updateForm("title", event.target.value)} /></label>
                 <label className="jm-field">Location *<input required maxLength={200} value={form.location} onChange={(event) => updateForm("location", event.target.value)} /></label>
                 <label className="jm-field">Employment type<select value={form.jobType} onChange={(event) => updateForm("jobType", event.target.value as JobType)}><option value="FULL_TIME">Full-time</option><option value="PART_TIME">Part-time</option><option value="CONTRACT">Contract</option><option value="INTERNSHIP">Internship</option><option value="REMOTE">Remote</option></select></label>
+                <label className="jm-field">
+                  Category *
+                  <input
+                    required
+                    maxLength={100}
+                    placeholder="e.g. Software Development"
+                    value={form.category}
+                    onChange={(event) => updateForm("category", event.target.value)}
+                  />
+                </label>
+
+                <label className="jm-field">
+                  Experience level *
+                  <select
+                    value={form.experienceLevel}
+                    onChange={(event) =>
+                      updateForm("experienceLevel", event.target.value as ExperienceLevel)
+                    }
+                  >
+                    <option value="ENTRY_LEVEL">Entry Level</option>
+                    <option value="JUNIOR">Junior</option>
+                    <option value="MID_LEVEL">Mid Level</option>
+                    <option value="SENIOR">Senior</option>
+                    <option value="EXECUTIVE">Executive</option>
+                  </select>
+                </label>
                 <label className="jm-field">Minimum salary (BDT)<input type="number" min="0" step="1" value={form.salaryMin} onChange={(event) => updateForm("salaryMin", event.target.value)} /></label>
                 <label className="jm-field">Maximum salary (BDT)<input type="number" min="0" step="1" value={form.salaryMax} onChange={(event) => updateForm("salaryMax", event.target.value)} /></label>
                 <label className="jm-field jm-full">Application deadline<input type="date" value={form.deadline} onChange={(event) => updateForm("deadline", event.target.value)} /></label>
                 <div className="jm-field jm-full"><span>Job description *</span><RichTextEditor label="Job description" value={form.description} onChange={(value) => updateForm("description", value)} /></div>
                 <div className="jm-field jm-full"><span>Requirements *</span><RichTextEditor label="Job requirements" value={form.requirements} onChange={(value) => updateForm("requirements", value)} /></div>
+                <label className="jm-field jm-full">
+                  Tags
+                  <input
+                    type="text"
+                    maxLength={500}
+                    placeholder="e.g. React, Node.js, TypeScript, PostgreSQL"
+                    value={form.tags}
+                    onChange={(event) => updateForm("tags", event.target.value)}
+                  />
+                  <small>Separate each skill or keyword with a comma.</small>
+                </label>
               </div>
               {error && <div className="jm-form-error"><XCircle size={17} />{error}</div>}
               <div className="jm-wizard-footer">

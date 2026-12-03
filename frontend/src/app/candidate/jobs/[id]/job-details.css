@@ -568,9 +568,10 @@
 .job-details-main { gap: 18px; }
 .job-details-card { padding: 25px; border-color: #e5e9e3; border-radius: 12px; box-shadow: 0 4px 18px rgba(31, 52, 41, .035); }
 .job-details-tabs { display: flex; gap: 25px; margin: -2px 0 22px; border-bottom: 1px solid #edf0eb; }
-.job-details-tabs a { position: relative; padding: 0 0 12px; color: #89928c; font-size: 13px; font-weight: 650; text-decoration: none; }
-.job-details-tabs a.active { color: #28775e; }
-.job-details-tabs a.active::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; background: #378468; content: ""; }
+.job-details-tabs button { position: relative; padding: 0 0 12px; border: 0; background: transparent; color: #89928c; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.job-details-tabs button.active { color: #28775e; }
+.job-details-tabs button.active::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; background: #378468; content: ""; }
+.job-details-tabs button:focus-visible { outline: 2px solid #378468; outline-offset: 3px; }
 .job-details-section-heading { padding-bottom: 15px; border: 0; }
 .job-details-section-heading h2, .job-overview-card > h2 { color: #293831; font-size: 17px; }
 .job-details-section-icon, .job-overview-icon { color: #368065; background: #edf4ef; }

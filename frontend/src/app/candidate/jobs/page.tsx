@@ -27,6 +27,9 @@ type Job = {
   requirements: string;
   location: string;
   jobType: string;
+  category: string | null;
+  experienceLevel: string | null;
+  tags: string[];
   salaryMin: number | null;
   salaryMax: number | null;
   deadline: string | null;
@@ -38,8 +41,14 @@ type Job = {
 
 type JobFilters = {
   title?: string;
+  category?: string;
   location?: string;
   jobType?: string;
+  experienceLevel?: string;
+  datePosted?: string;
+  minSalary?: string;
+  maxSalary?: string;
+  tags?: string;
 };
 
 const jobTypes = [
@@ -48,6 +57,20 @@ const jobTypes = [
   "CONTRACT",
   "INTERNSHIP",
   "REMOTE",
+];
+
+const experienceLevels = [
+  "ENTRY_LEVEL",
+  "JUNIOR",
+  "MID_LEVEL",
+  "SENIOR",
+  "EXECUTIVE",
+];
+
+const datePostedOptions = [
+  { value: "LAST_24_HOURS", label: "Last 24 hours" },
+  { value: "LAST_7_DAYS", label: "Last 7 days" },
+  { value: "LAST_30_DAYS", label: "Last 30 days" },
 ];
 
 function formatJobType(value: string) {
@@ -138,82 +161,149 @@ export default function BrowseJobsPage() {
 
   const [jobs, setJobs] = useState<Job[]>([]);
   const [title, setTitle] = useState("");
+  const [category, setCategory] = useState("");
   const [location, setLocation] = useState("");
   const [jobType, setJobType] = useState("");
+  const [experienceLevel, setExperienceLevel] = useState("");
+  const [datePosted, setDatePosted] = useState("");
+  const [minSalary, setMinSalary] = useState("");
+  const [maxSalary, setMaxSalary] = useState("");
+  const [tags, setTags] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useToastErrorState();
 
-  const fetchJobs = useCallback(
-    async (filters: JobFilters = {}) => {
-      setLoading(true);
-      setError("");
+const fetchJobs = useCallback(
+  async (filters: JobFilters = {}) => {
+    setLoading(true);
+    setError("");
 
-      try {
-        const params = new URLSearchParams();
+    try {
+      const params = new URLSearchParams();
 
-        if (filters.title?.trim()) {
-          params.set("title", filters.title.trim());
+      const filterEntries: [keyof JobFilters, string | undefined][] = [
+        ["title", filters.title],
+        ["category", filters.category],
+        ["location", filters.location],
+        ["jobType", filters.jobType],
+        ["experienceLevel", filters.experienceLevel],
+        ["datePosted", filters.datePosted],
+        ["minSalary", filters.minSalary],
+        ["maxSalary", filters.maxSalary],
+        ["tags", filters.tags],
+      ];
+
+      for (const [key, value] of filterEntries) {
+        if (value?.trim()) {
+          params.set(key, value.trim());
         }
-
-        if (filters.location?.trim()) {
-          params.set("location", filters.location.trim());
-        }
-
-        if (filters.jobType) {
-          params.set("jobType", filters.jobType);
-        }
-
-        const query = params.toString();
-        const endpoint = query ? `/jobs?${query}` : "/jobs";
-
-        const response = await apiRequest(endpoint);
-
-        if (!Array.isArray(response)) {
-          throw new Error("Unexpected response from the server.");
-        }
-
-        setJobs(response as Job[]);
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Unable to load jobs. Please try again."
-        );
-      } finally {
-        setLoading(false);
       }
-    },
-    [setError]
-  );
 
-  // Load jobs and read any initial title from the URL.
-  useEffect(() => {
-    const initialTitle =
-      new URLSearchParams(window.location.search).get("title") || "";
+      const query = params.toString();
+      const endpoint = query ? `/jobs?${query}` : "/jobs";
 
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setTitle(initialTitle);
-    void fetchJobs({ title: initialTitle });
-  }, [fetchJobs]);
+      const response = await apiRequest(endpoint);
 
-  function handleSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+      if (!Array.isArray(response)) {
+        throw new Error("Unexpected response from the server.");
+      }
 
-    void fetchJobs({
-      title,
-      location,
-      jobType,
-    });
+      setJobs(response as Job[]);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load jobs. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
+  },
+  [setError]
+);
+
+// Restore filters from the URL and load matching jobs.
+useEffect(() => {
+  const params = new URLSearchParams(window.location.search);
+
+  const initialFilters: JobFilters = {
+    title: params.get("title") || "",
+    category: params.get("category") || "",
+    location: params.get("location") || "",
+    jobType: params.get("jobType") || "",
+    experienceLevel: params.get("experienceLevel") || "",
+    datePosted: params.get("datePosted") || "",
+    minSalary: params.get("minSalary") || "",
+    maxSalary: params.get("maxSalary") || "",
+    tags: params.get("tags") || "",
+  };
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  setTitle(initialFilters.title || "");
+  setCategory(initialFilters.category || "");
+  setLocation(initialFilters.location || "");
+  setJobType(initialFilters.jobType || "");
+  setExperienceLevel(initialFilters.experienceLevel || "");
+  setDatePosted(initialFilters.datePosted || "");
+  setMinSalary(initialFilters.minSalary || "");
+  setMaxSalary(initialFilters.maxSalary || "");
+  setTags(initialFilters.tags || "");
+
+  void fetchJobs(initialFilters);
+}, [fetchJobs]);
+
+function handleSearch(event: FormEvent<HTMLFormElement>) {
+  event.preventDefault();
+
+  if (
+    minSalary.trim() &&
+    maxSalary.trim() &&
+    Number(minSalary) > Number(maxSalary)
+  ) {
+    setError("Minimum salary cannot exceed maximum salary.");
+    return;
   }
 
-  function clearFilters() {
-    setTitle("");
-    setLocation("");
-    setJobType("");
+  const filters: JobFilters = {
+    title,
+    category,
+    location,
+    jobType,
+    experienceLevel,
+    datePosted,
+    minSalary,
+    maxSalary,
+    tags,
+  };
 
-    router.replace("/candidate/jobs");
-    void fetchJobs({});
-  }
+  const params = new URLSearchParams();
+
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value?.trim()) {
+      params.set(key, value.trim());
+    }
+  });
+
+  const query = params.toString();
+
+  router.replace(query ? `/candidate/jobs?${query}` : "/candidate/jobs");
+
+  void fetchJobs(filters);
+}
+
+function clearFilters() {
+  setTitle("");
+  setCategory("");
+  setLocation("");
+  setJobType("");
+  setExperienceLevel("");
+  setDatePosted("");
+  setMinSalary("");
+  setMaxSalary("");
+  setTags("");
+
+  router.replace("/candidate/jobs");
+  void fetchJobs({});
+}
 
   return (
     <main className="browse-page">
@@ -253,49 +343,142 @@ export default function BrowseJobsPage() {
               <h2>Refine your search</h2>
             </div>
 
-            <div className="browse-filter-grid">
-              <div className="browse-input-group">
-                <label htmlFor="job-title">Job title or keyword</label>
-                <div className="browse-input-wrapper">
-                  <Search size={18} />
-                  <input
-                    id="job-title"
-                    type="text"
-                    placeholder="e.g. Frontend Developer"
-                    value={title}
-                    onChange={(event) => setTitle(event.target.value)}
-                  />
+            
+              <div className="browse-filter-grid">
+                <div className="browse-input-group">
+                  <label htmlFor="job-title">Job title or keyword</label>
+                  <div className="browse-input-wrapper">
+                    <Search size={18} />
+                    <input
+                      id="job-title"
+                      type="text"
+                      placeholder="e.g. Frontend Developer"
+                      value={title}
+                      onChange={(event) => setTitle(event.target.value)}
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <div className="browse-input-group">
-                <label htmlFor="job-location">Location</label>
-                <div className="browse-input-wrapper">
-                  <MapPin size={18} />
-                  <input
-                    id="job-location"
-                    type="text"
-                    placeholder="e.g. Dhaka"
-                    value={location}
-                    onChange={(event) => setLocation(event.target.value)}
-                  />
+                <div className="browse-input-group">
+                  <label htmlFor="job-location">Location</label>
+                  <div className="browse-input-wrapper">
+                    <MapPin size={18} />
+                    <input
+                      id="job-location"
+                      type="text"
+                      placeholder="Choose city"
+                      value={location}
+                      onChange={(event) => setLocation(event.target.value)}
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <div className="browse-input-group">
-                <label htmlFor="job-type">Job type</label>
-                <select
-                  id="job-type"
-                  value={jobType}
-                  onChange={(event) => setJobType(event.target.value)}
-                >
-                  <option value="">All job types</option>
-                  {jobTypes.map((type) => (
-                    <option key={type} value={type}>
-                      {formatJobType(type)}
-                    </option>
+                {/* Category */}
+                <div className="browse-input-group browse-checkbox-group">
+                  <label>Category</label>
+                  {[
+                    "Commerce",
+                    "Telecommunications",
+                    "Hotels & Tourism",
+                    "Education",
+                    "Financial Services",
+                  ].map((item) => (
+                    <label className="browse-checkbox-option" key={item}>
+                      <input
+                        type="checkbox"
+                        checked={category === item}
+                        onChange={() => setCategory(category === item ? "" : item)}
+                      />
+                      <span>{item}</span>
+                    </label>
                   ))}
-                </select>
+                </div>
+
+                {/* Job Type */}
+                <div className="browse-input-group browse-checkbox-group">
+                  <label>Job Type</label>
+                  {jobTypes.map((item) => (
+                    <label className="browse-checkbox-option" key={item}>
+                      <input
+                        type="checkbox"
+                        checked={jobType === item}
+                        onChange={() => setJobType(jobType === item ? "" : item)}
+                      />
+                      <span>{formatJobType(item)}</span>
+                    </label>
+                  ))}
+                </div>
+
+                {/* Experience Level */}
+                <div className="browse-input-group browse-checkbox-group">
+                  <label>Experience Level</label>
+                  {experienceLevels.map((item) => (
+                    <label className="browse-checkbox-option" key={item}>
+                      <input
+                        type="checkbox"
+                        checked={experienceLevel === item}
+                        onChange={() =>
+                          setExperienceLevel(experienceLevel === item ? "" : item)
+                        }
+                      />
+                      <span>{formatJobType(item)}</span>
+                    </label>
+                  ))}
+                </div>
+
+                {/* Date Posted */}
+                <div className="browse-input-group browse-checkbox-group">
+                  <label>Date Posted</label>
+                  {[
+                    { value: "", label: "All" },
+                    ...datePostedOptions,
+                  ].map((item) => (
+                    <label className="browse-checkbox-option" key={item.value || "all"}>
+                      <input
+                        type="checkbox"
+                        checked={datePosted === item.value}
+                        onChange={() => setDatePosted(item.value)}
+                      />
+                      <span>{item.label}</span>
+                    </label>
+                  ))}
+                </div>
+                <div className="browse-input-group">
+                  <label htmlFor="minimum-salary">Minimum Salary (BDT)</label>
+                  <input
+                    id="minimum-salary"
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder="e.g. 20000"
+                    value={minSalary}
+                    onChange={(event) => setMinSalary(event.target.value)}
+                  />
+                </div>
+
+                <div className="browse-input-group">
+                  <label htmlFor="maximum-salary">Maximum Salary (BDT)</label>
+                  <input
+                    id="maximum-salary"
+                    type="number"
+                    min="0"
+                    step="1"
+                    placeholder="e.g. 60000"
+                    value={maxSalary}
+                    onChange={(event) => setMaxSalary(event.target.value)}
+                  />
+                </div>
+
+                <div className="browse-input-group">
+                  <label htmlFor="job-tags">Tags</label>
+                  <input
+                    id="job-tags"
+                    type="text"
+                    placeholder="e.g. React, TypeScript"
+                    value={tags}
+                    onChange={(event) => setTags(event.target.value)}
+                  />
+                </div>
               </div>
 
               <div className="browse-filter-actions">
@@ -307,6 +490,7 @@ export default function BrowseJobsPage() {
                   <Search size={17} />
                   Search jobs
                 </button>
+
                 <button
                   type="button"
                   className="browse-clear-button"
@@ -316,7 +500,6 @@ export default function BrowseJobsPage() {
                   Clear filters
                 </button>
               </div>
-            </div>
           </form>
 
           <section className="browse-aside-card">
@@ -353,8 +536,18 @@ export default function BrowseJobsPage() {
             <button
               type="button"
               onClick={() =>
-                void fetchJobs({ title, location, jobType })
-              }
+              void fetchJobs({
+                title,
+                category,
+                location,
+                jobType,
+                experienceLevel,
+                datePosted,
+                minSalary,
+                maxSalary,
+                tags,
+              })
+            }
             >
               Try Again
             </button>

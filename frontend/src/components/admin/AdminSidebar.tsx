@@ -12,7 +12,6 @@ import {
   ShieldCheck,
   BriefcaseBusiness,
   FileText,
-  MessageCircle,
   BarChart3,
   Settings,
   LogOut,
@@ -33,6 +32,8 @@ interface AdminSidebarProps {
 }
 
 const navigation = [
+
+
   {
     label: "Dashboard",
     href: "/admin",
@@ -59,17 +60,13 @@ const navigation = [
     icon: BriefcaseBusiness,
   },
 
-    {
-    label: "Chat",
-    href: "/admin/chat",
-    icon: MessageCircle,
-  },
-  
   {
     label: "Applications",
     href: "/admin/applications",
     icon: FileText,
   },
+
+
   {
     label: "Reports",
     href: "/admin/reports",

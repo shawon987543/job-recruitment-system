@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/api";
+import { apiRequest, apiUpload } from "@/lib/api";
 
 export interface ChatPerson {
   id: number;
@@ -29,7 +29,10 @@ export interface ChatApplication {
 export interface ChatLastMessage {
   id: number;
   senderId: number;
-  message: string;
+  message: string | null;
+  attachmentName?: string | null;
+  attachmentMimeType?: string | null;
+  attachmentSize?: number | null;
   createdAt: string;
 }
 
@@ -61,7 +64,12 @@ export interface ChatMessage {
   id: number;
   conversationId: number;
   senderId: number;
-  message: string;
+  message: string | null;
+  attachmentPublicId?: string | null;
+  attachmentName?: string | null;
+  attachmentMimeType?: string | null;
+  attachmentSize?: number | null;
+  attachmentFormat?: string | null;
   createdAt: string;
 }
 
@@ -165,4 +173,39 @@ export async function joinConversationAsSuperAdmin(
       method: "POST",
     },
   )) as ChatConversation;
+}
+
+export async function uploadChatAttachment(
+  conversationId: number,
+  file: File,
+  message?: string,
+): Promise<ChatMessage> {
+  const formData = new FormData();
+
+  formData.append("file", file);
+
+  if (message?.trim()) {
+    formData.append("message", message.trim());
+  }
+
+  return (await apiUpload(
+    `/chat/conversations/${conversationId}/attachments`,
+    formData,
+  )) as ChatMessage;
+}
+
+export interface ChatAttachmentDownload {
+  url: string;
+  fileName: string | null;
+  mimeType: string | null;
+  size: number | null;
+}
+
+export async function getChatAttachmentDownloadUrl(
+  conversationId: number,
+  messageId: number,
+): Promise<ChatAttachmentDownload> {
+  return (await apiRequest(
+    `/chat/conversations/${conversationId}/messages/${messageId}/attachment`,
+  )) as ChatAttachmentDownload;
 }

@@ -1,4 +1,7 @@
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsDateString,
   IsEnum,
   IsInt,
@@ -9,7 +12,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 
-import { JobType } from '../entities/job.entity';
+import { ExperienceLevel, JobType } from '../entities/job.entity';
 
 export class CreateJobDto {
   @IsString()
@@ -25,6 +28,22 @@ export class CreateJobDto {
   @IsString()
   @MaxLength(200)
   location: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  category?: string;
+
+  @IsOptional()
+  @IsEnum(ExperienceLevel)
+  experienceLevel?: ExperienceLevel;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ArrayUnique()
+  @IsString({ each: true })
+  tags?: string[];
 
   @IsOptional()
   @IsEnum(JobType)

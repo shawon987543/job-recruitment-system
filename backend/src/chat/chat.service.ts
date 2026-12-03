@@ -34,6 +34,8 @@ import { NotificationType } from '../notifications/entities/notification.entity'
 import { ChatConversationApplication } from './entities/chat-conversation-application.entity';
 import { CompanyStatus } from '../common/enums/company-status.enum';
 
+import { CloudinaryService } from '../cloudinary/cloudinary.service';
+
 
 @Injectable()
 export class ChatService {
@@ -60,6 +62,7 @@ export class ChatService {
     private readonly userRepository: Repository<User>,
     private readonly ChatGateway: ChatGateway,
     private readonly notificationsService: NotificationsService,
+    private readonly cloudinaryService: CloudinaryService,
 
     @InjectRepository(Company)
     private readonly companyRepository: Repository<Company>,
@@ -805,6 +808,174 @@ await Promise.all(
   return savedMessage;
 }
 
+  async sendAttachment(
+    conversationId: number,
+    user: AuthenticatedUser,
+    file: Express.Multer.File,
+    message?: string,
+  ) {
+    // 1. Verify conversation access.
+    await this.ensureConversationAccess(conversationId, user.userId);
+
+    if (!file || !file.buffer) {
+      throw new BadRequestException('Attachment file is required.');
+    }
+
+    // 2. Validate file size (maximum 10 MB).
+    const maxSize = 10 * 1024 * 1024;
+
+    if (file.size > maxSize) {
+      throw new BadRequestException('File size cannot exceed 10 MB.');
+    }
+
+    // 3. Validate extension and MIME type.
+    const allowedFiles: Record<string, string> = {
+      '.pdf': 'application/pdf',
+      '.doc': 'application/msword',
+      '.docx':
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      '.xls': 'application/vnd.ms-excel',
+      '.xlsx':
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      '.ppt': 'application/vnd.ms-powerpoint',
+      '.pptx':
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      '.txt': 'text/plain',
+      '.csv': 'text/csv',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.webp': 'image/webp',
+    };
+
+    const originalName = file.originalname
+      .split(/[\\/]/)
+      .pop() || 'attachment';
+
+    const extension = originalName
+      .slice(originalName.lastIndexOf('.'))
+      .toLowerCase();
+
+    if (
+      !allowedFiles[extension] ||
+      allowedFiles[extension] !== file.mimetype
+    ) {
+      throw new BadRequestException(
+        'Unsupported file type or mismatched file extension.',
+      );
+    }
+
+    // 4. Validate optional message.
+    const cleanMessage = message?.trim() || null;
+
+    if (cleanMessage && cleanMessage.length > 5000) {
+      throw new BadRequestException(
+        'Message cannot exceed 5000 characters.',
+      );
+    }
+
+    // 5. Sanitize filename.
+    const safeFileName = originalName
+      .replace(/[^\w.\- ()]/g, '_')
+      .slice(0, 255);
+
+    // 6. Upload as a private authenticated Cloudinary asset.
+    const uploadResult = await this.cloudinaryService.uploadPrivateFile(
+      file,
+      'chat/attachments',
+    );
+
+    // 7. Save attachment message.
+    const newMessage = this.messageRepository.create({
+      conversationId,
+      senderId: user.userId,
+      message: cleanMessage,
+      attachmentPublicId: uploadResult.public_id,
+      attachmentName: safeFileName,
+      attachmentMimeType: file.mimetype,
+      attachmentSize: file.size,
+      attachmentFormat: extension.substring(1),
+    });
+
+    const savedMessage = await this.messageRepository.save(newMessage);
+
+    // 8. Update conversation timestamp.
+    await this.conversationRepository.update(
+      conversationId,
+      { updatedAt: new Date() },
+    );
+
+    // 9. Broadcast to conversation participants.
+    this.ChatGateway.sendToConversation(
+      conversationId,
+      savedMessage,
+    );
+
+    // 10. Notify other participants.
+    const participants = await this.participantRepository.find({
+      where: { conversationId },
+    });
+
+    const recipients = participants.filter(
+      (participant) => participant.userId !== user.userId,
+    );
+
+    await Promise.all(
+      recipients.map((participant) =>
+        this.notificationsService.createAndSend({
+          userId: participant.userId,
+          title: 'New chat attachment',
+          message: 'You received a new file in your chat.',
+          type: NotificationType.CHAT_MESSAGE,
+          referenceId: conversationId,
+          referenceType: 'CHAT_CONVERSATION',
+        }),
+      ),
+    );
+
+    return savedMessage;
+  }
+
+  async getAttachmentDownloadUrl(
+    conversationId: number,
+    messageId: number,
+    userId: number,
+  ) {
+    // Verify the requester is allowed to access this conversation.
+    await this.ensureConversationAccess(conversationId, userId);
+
+    // Find the attachment message in this conversation.
+    const chatMessage = await this.messageRepository.findOne({
+      where: {
+        id: messageId,
+        conversationId,
+      },
+    });
+
+    if (!chatMessage) {
+      throw new NotFoundException('Message not found.');
+    }
+
+    if (
+      !chatMessage.attachmentPublicId ||
+      !chatMessage.attachmentFormat
+    ) {
+      throw new NotFoundException('Attachment not found.');
+    }
+
+    // Generate a five-minute authenticated download URL.
+    const url = this.cloudinaryService.generatePrivateDownloadUrl(
+      chatMessage.attachmentPublicId,
+      chatMessage.attachmentFormat,
+    );
+
+    return {
+      url,
+      fileName: chatMessage.attachmentName,
+      mimeType: chatMessage.attachmentMimeType,
+      size: chatMessage.attachmentSize,
+    };
+  }
 
   async markAsRead(conversationId: number, userId: number) {
   await this.ensureConversationAccess(conversationId, userId);

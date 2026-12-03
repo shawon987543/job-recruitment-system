@@ -8,6 +8,9 @@ import {
   Paperclip,
   Search,
   Send,
+  Download,
+  FileText,
+  X,
 } from "lucide-react";
 
 import {
@@ -16,6 +19,8 @@ import {
   getMyConversations,
   getChatMessages,
   sendChatMessage,
+  uploadChatAttachment,
+  getChatAttachmentDownloadUrl,
   markChatConversationAsRead,
   createCompanyAdminSuperAdminConversation,
 } from "@/lib/chat-api";
@@ -64,6 +69,10 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const socketRef = useRef<ReturnType<typeof connectChatSocket> | null>(null);
   const selectedIdRef = useRef<number | null>(null);
@@ -141,6 +150,7 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
                   id: newMessage.id,
                   senderId: newMessage.senderId,
                   message: newMessage.message,
+                  attachmentName: newMessage.attachmentName,
                   createdAt: newMessage.createdAt,
                 },
                 unreadCount:
@@ -283,10 +293,39 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  function handleFileSelection(file: File | null) {
+    if (!file) return;
+
+    if (file.size > 10 * 1024 * 1024) {
+      setError("File size cannot exceed 10 MB.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+
+    const allowedExtensions = new Set([
+      ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+      ".txt", ".csv", ".jpg", ".jpeg", ".png", ".webp",
+    ]);
+    const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+
+    if (!allowedExtensions.has(extension)) {
+      setError("Unsupported file type.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+
+    setError("");
+    setSelectedFile(file);
+  }
+
   async function handleSendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!selectedConversationId || !draft.trim() || sending) {
+    if (
+      !selectedConversationId ||
+      (!draft.trim() && !selectedFile) ||
+      sending
+    ) {
       return;
     }
 
@@ -294,11 +333,18 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
 
     try {
       setSending(true);
+      setError("");
 
-      const savedMessage = await sendChatMessage(
-        selectedConversationId,
-        messageText,
-      );
+      const savedMessage = selectedFile
+        ? await uploadChatAttachment(
+            selectedConversationId,
+            selectedFile,
+            messageText,
+          )
+        : await sendChatMessage(
+            selectedConversationId,
+            messageText,
+          );
 
       setMessages((previous) => {
         if (previous.some((message) => message.id === savedMessage.id)) {
@@ -318,6 +364,7 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
                   id: savedMessage.id,
                   senderId: savedMessage.senderId,
                   message: savedMessage.message,
+                  attachmentName: savedMessage.attachmentName,
                   createdAt: savedMessage.createdAt,
                 },
                 unreadCount: 0,
@@ -327,23 +374,34 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
       );
 
       setDraft("");
+      setSelectedFile(null);
+
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
     } catch (sendError) {
       console.error("Could not send chat message:", sendError);
-      setError("Your message could not be sent. Please try again.");
+      setError(
+        sendError instanceof Error
+          ? sendError.message
+          : "Your message or attachment could not be sent.",
+      );
     } finally {
       setSending(false);
     }
   }
 
-  function getConversationDisplayName(conversation: ChatConversation) {
-    if (conversation.type === "SUPER_ADMIN_COMPANY") {
-      return conversation.company?.name ?? "Company";
-    }
-
-    return role === "CANDIDATE"
-      ? conversation.company?.name ?? "Company"
-      : conversation.candidate?.name ?? "Candidate";
+function getConversationDisplayName(conversation: ChatConversation) {
+  if (conversation.type === "SUPER_ADMIN_COMPANY") {
+    return role === "COMPANY_ADMIN"
+      ? "Super Admin"
+      : conversation.company?.name ?? "Company";
   }
+
+  return role === "CANDIDATE"
+    ? conversation.company?.name ?? "Company"
+    : conversation.candidate?.name ?? "Candidate";
+}
 
   const filteredConversations = conversations.filter((conversation) => {
 
@@ -403,6 +461,47 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
     });
   }
 
+  function formatFileSize(bytes: number) {
+    if (bytes < 1024) return `${bytes} B`;
+
+    const units = ["KB", "MB", "GB"];
+    let size = bytes / 1024;
+    let unitIndex = 0;
+
+    while (size >= 1024 && unitIndex < units.length - 1) {
+      size /= 1024;
+      unitIndex += 1;
+    }
+
+    return `${size.toFixed(1)} ${units[unitIndex]}`;
+  }
+
+  async function handleDownloadAttachment(message: ChatMessage) {
+    try {
+      setError("");
+
+      const attachment = await getChatAttachmentDownloadUrl(
+        message.conversationId,
+        message.id,
+      );
+
+      // Create a temporary link to open the protected download URL.
+      const link = document.createElement("a");
+      link.href = attachment.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.click();
+    } catch (downloadError) {
+      console.error("Could not download attachment:", downloadError);
+
+      setError(
+        downloadError instanceof Error
+          ? downloadError.message
+          : "Could not download this attachment.",
+      );
+    }
+  }
+
   return (
     <main className="chat-workspace">
       <section className="chat-layout">
@@ -439,7 +538,16 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
                   : "No conversations match your search."}
               </div>
             ) : (
-              filteredConversations.map((conversation) => {
+              [...filteredConversations]
+                .sort((a, b) => {
+                  if (role !== "COMPANY_ADMIN") return 0;
+
+                  const aIsSuperAdmin = a.type === "SUPER_ADMIN_COMPANY";
+                  const bIsSuperAdmin = b.type === "SUPER_ADMIN_COMPANY";
+
+                  return Number(bIsSuperAdmin) - Number(aIsSuperAdmin);
+                })
+                .map((conversation) => {
                 
                 const personName = getConversationDisplayName(conversation);
 
@@ -500,8 +608,9 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
 
                       <div className="chat-conversation-bottomline">
                         <p>
-                          {conversation.lastMessage?.message ??
-                            "Start the conversation"}
+                          {conversation.lastMessage?.message ||
+                          conversation.lastMessage?.attachmentName||
+                          "Start the conversatoin"}
                         </p>
 
                         {!!conversation.unreadCount && (
@@ -597,7 +706,38 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
                         }`}
                       >
                         <div className="chat-message-bubble">
-                          <p>{message.message}</p>
+                          {message.message && <p>{message.message}</p>}
+
+                          {message.attachmentName && (
+                            <div className="chat-attachment-card">
+                              <div className="chat-attachment-icon">
+                                <FileText size={20} />
+                              </div>
+
+                              <div className="chat-attachment-info">
+                                <strong title={message.attachmentName}>
+                                  {message.attachmentName}
+                                </strong>
+
+                                <span>
+                                  {message.attachmentSize
+                                    ? formatFileSize(message.attachmentSize)
+                                    : "Attachment"}
+                                </span>
+                              </div>
+
+                              <button
+                                type="button"
+                                className="chat-attachment-download"
+                                title="Download attachment"
+                                aria-label={`Download ${message.attachmentName}`}
+                                onClick={() => void handleDownloadAttachment(message)}
+                              >
+                                <Download size={17} />
+                              </button>
+                            </div>
+                          )}
+
                           <span>
                             {formatMessageTime(message.createdAt)}
                             {isOwnMessage && (
@@ -615,6 +755,35 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
 
               {error && <p className="chat-inline-error">{error}</p>}
 
+              {selectedFile && (
+                <div className="chat-selected-file">
+                  <div className="chat-selected-file-info">
+                    <FileText size={18} />
+
+                    <div>
+                      <strong>{selectedFile.name}</strong>
+                      <span>{formatFileSize(selectedFile.size)}</span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    title="Remove selected file"
+                    aria-label="Remove selected file"
+                    disabled={sending}
+                    onClick={() => {
+                      setSelectedFile(null);
+
+                      if (fileInputRef.current) {
+                        fileInputRef.current.value = "";
+                      }
+                    }}
+                  >
+                    <X size={17} />
+                  </button>
+                </div>
+              )}
+
               <form className="chat-composer" onSubmit={handleSendMessage}>
                 <input
                   type="text"
@@ -625,11 +794,24 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
                   disabled={sending}
                 />
 
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  hidden
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.jpg,.jpeg,.png,.webp"
+                  disabled={sending}
+                  onChange={(event) => {
+                    handleFileSelection(event.target.files?.[0] ?? null);
+                  }}
+                />
+
                 <button
                   type="button"
                   className="chat-attach-button"
-                  title="Attachments are not available yet"
-                  disabled
+                  title="Attach a file (maximum 10 MB)"
+                  aria-label="Attach a file"
+                  disabled={sending}
+                  onClick={() => fileInputRef.current?.click()}
                 >
                   <Paperclip size={19} />
                 </button>
@@ -637,7 +819,7 @@ export default function ChatWorkspace({ role }: ChatWorkspaceProps) {
                 <button
                   type="submit"
                   className="chat-send-button"
-                  disabled={!draft.trim() || sending}
+                  disabled={(!draft.trim() && !selectedFile) || sending}
                 >
                   <Send size={17} />
                   <span>{sending ? "Sending..." : "Send"}</span>

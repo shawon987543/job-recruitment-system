@@ -1,4 +1,5 @@
 import {
+    BadRequestException,
   Body,
   Controller,
   Get,
@@ -7,8 +8,13 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
   UseGuards,
 } from '@nestjs/common';
+
+import { UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 
 import { ChatService } from './chat.service';
 import { SendMessageDto } from './dto/send-message.dto';
@@ -125,6 +131,83 @@ export class ChatController {
       id,
       user,
       dto.message,
+    );
+  }
+
+    // Upload a private chat attachment.
+  @Post('conversations/:id/attachments')
+  @Roles(
+    Role.CANDIDATE,
+    Role.COMPANY_ADMIN,
+    Role.SUPER_ADMIN,
+  )
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: {
+        fileSize: 10 * 1024 * 1024,
+      },
+      fileFilter: (req, file, callback) => {
+        const allowedMimeTypes = [
+          'application/pdf',
+          'application/msword',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.ms-excel',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'application/vnd.ms-powerpoint',
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+          'text/plain',
+          'text/csv',
+          'image/jpeg',
+          'image/png',
+          'image/webp',
+        ];
+
+        if (!allowedMimeTypes.includes(file.mimetype)) {
+          return callback(
+            new BadRequestException('Unsupported attachment file type.'),
+            false,
+          );
+        }
+
+        callback(null, true);
+      },
+    }),
+  )
+  uploadAttachment(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthenticatedUser,
+    @UploadedFile() file: Express.Multer.File,
+    @Body('message') message?: string,
+  ) {
+    if (!file) {
+      throw new BadRequestException('Attachment file is required.');
+    }
+
+    return this.chatService.sendAttachment(
+      id,
+      user,
+      file,
+      message,
+    );
+  }
+
+  // Generate a protected, temporary attachment download URL.
+  @Get('conversations/:id/messages/:messageId/attachment')
+  @Roles(
+    Role.CANDIDATE,
+    Role.COMPANY_ADMIN,
+    Role.SUPER_ADMIN,
+  )
+  getAttachmentDownloadUrl(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('messageId', ParseIntPipe) messageId: number,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.chatService.getAttachmentDownloadUrl(
+      id,
+      messageId,
+      user.userId,
     );
   }
 

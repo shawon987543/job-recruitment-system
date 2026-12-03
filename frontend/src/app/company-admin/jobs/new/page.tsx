@@ -10,6 +10,13 @@ import { richTextHasContent, sanitizeRichText } from "@/lib/rich-text";
 
 type JobType = "FULL_TIME" | "PART_TIME" | "CONTRACT" | "INTERNSHIP" | "REMOTE";
 
+type ExperienceLevel =
+  | "ENTRY_LEVEL"
+  | "JUNIOR"
+  | "MID_LEVEL"
+  | "SENIOR"
+  | "EXECUTIVE";
+
 interface JobForm {
   title: string;
   description: string;
@@ -19,6 +26,9 @@ interface JobForm {
   salaryMin: string;
   salaryMax: string;
   deadline: string;
+  category: string;
+  experienceLevel: ExperienceLevel;
+tags: string;
 }
 
 interface PublishedJob {
@@ -40,6 +50,9 @@ const initialForm: JobForm = {
   salaryMin: "",
   salaryMax: "",
   deadline: "",
+  category: "",
+  experienceLevel: "ENTRY_LEVEL",
+  tags: "",
 };
 
 function formatDate(date: string) {
@@ -120,9 +133,14 @@ export default function NewCompanyJobPage() {
     event.preventDefault();
     setError("");
 
-    if (step === 1) {
-      if (!form.title.trim() || !form.location.trim() || !richTextHasContent(sanitizeRichText(form.description))) {
-        setError("Add a job title, location, and description before continuing.");
+    if (
+        !form.title.trim() ||
+        !form.location.trim() ||
+        !form.category.trim() ||
+        !richTextHasContent(sanitizeRichText(form.description))
+      ) {
+      if (!form.title.trim() || !form.location.trim() || !form.category.trim() || !richTextHasContent(sanitizeRichText(form.description))) {
+        setError("Add a job title, category, location, and description before continuing.");
         return;
       }
       setStep(2);
@@ -173,6 +191,18 @@ export default function NewCompanyJobPage() {
           location,
           description,
           requirements,
+
+          // New job filter fields
+          category: form.category.trim(),
+          experienceLevel: form.experienceLevel,
+          tags: [...new Set(
+            form.tags
+              .split(",")
+              .map((tag) => tag.trim())
+              .filter(Boolean)
+          )],
+
+          // Existing fields
           jobType: form.jobType,
           salaryMin,
           salaryMax,
@@ -232,6 +262,32 @@ export default function NewCompanyJobPage() {
                   <label className="jm-field jm-full">Job title *<input required maxLength={200} placeholder="e.g. Senior Product Designer" value={form.title} onChange={(event) => updateForm("title", event.target.value)} /></label>
                   <label className="jm-field">Location *<input required maxLength={200} placeholder="e.g. Dhaka, Bangladesh" value={form.location} onChange={(event) => updateForm("location", event.target.value)} /></label>
                   <label className="jm-field">Employment type<select value={form.jobType} onChange={(event) => updateForm("jobType", event.target.value as JobType)}><option value="FULL_TIME">Full-time</option><option value="PART_TIME">Part-time</option><option value="CONTRACT">Contract</option><option value="INTERNSHIP">Internship</option><option value="REMOTE">Remote</option></select></label>
+                  <label className="jm-field">
+                    Category *
+                    <input
+                      required
+                      maxLength={100}
+                      placeholder="e.g. Software Development"
+                      value={form.category}
+                      onChange={(event) => updateForm("category", event.target.value)}
+                    />
+                  </label>
+
+                  <label className="jm-field">
+                    Experience level *
+                    <select
+                      value={form.experienceLevel}
+                      onChange={(event) =>
+                        updateForm("experienceLevel", event.target.value as ExperienceLevel)
+                      }
+                    >
+                      <option value="ENTRY_LEVEL">Entry Level</option>
+                      <option value="JUNIOR">Junior</option>
+                      <option value="MID_LEVEL">Mid Level</option>
+                      <option value="SENIOR">Senior</option>
+                      <option value="EXECUTIVE">Executive</option>
+                    </select>
+                  </label>
                   <label className="jm-field">Minimum salary (BDT)<input type="number" min="0" step="1" placeholder="e.g. 40000" value={form.salaryMin} onChange={(event) => updateForm("salaryMin", event.target.value)} /></label>
                   <label className="jm-field">Maximum salary (BDT)<input type="number" min="0" step="1" placeholder="e.g. 80000" value={form.salaryMax} onChange={(event) => updateForm("salaryMax", event.target.value)} /></label>
                   <label className="jm-field jm-full">Application deadline<input type="date" value={form.deadline} onChange={(event) => updateForm("deadline", event.target.value)} /></label>
@@ -244,6 +300,17 @@ export default function NewCompanyJobPage() {
               <>
                 <div className="jm-wizard-section-heading"><h3>Role requirements</h3><p>Share the experience, skills, and qualifications someone needs to succeed.</p></div>
                 <div className="jm-field jm-wizard-requirements"><span>Requirements *</span><RichTextEditor label="Job requirements" placeholder="List the essential skills, experience, and qualifications..." value={form.requirements} onChange={(value) => updateForm("requirements", value)} /></div>
+                                <label className="jm-field jm-full">
+                                    Tags
+                                    <input
+                                      type="text"
+                                      maxLength={500}
+                                      placeholder="e.g. React, Node.js, TypeScript, PostgreSQL"
+                                      value={form.tags}
+                                      onChange={(event) => updateForm("tags", event.target.value)}
+                                    />
+                                    <small>Separate each skill or keyword with a comma.</small>
+                                  </label>
                 <div className="jm-wizard-tip"><strong>Keep the essentials clear</strong><p>Use short, specific points. Focus on must-have qualifications and responsibilities for this role.</p></div>
               </>
             )}
@@ -252,6 +319,9 @@ export default function NewCompanyJobPage() {
               <>
                 <div className="jm-wizard-section-heading"><h3>Review your job posting</h3><p>Check the details before creating the draft. You can publish it from your job list when it is ready.</p></div>
                 <dl className="jm-review-details">
+                  <div><dt>Category</dt><dd>{form.category || "Not added"}</dd></div>
+                  <div><dt>Experience level</dt><dd>{form.experienceLevel.replaceAll("_", " ")}</dd></div>
+                  <div><dt>Tags</dt><dd>{form.tags || "No tags added"}</dd></div>
                   <div><dt>Job title</dt><dd>{form.title || "Not added"}</dd></div>
                   <div><dt>Location</dt><dd>{form.location || "Not added"}</dd></div>
                   <div><dt>Employment type</dt><dd>{form.jobType.replaceAll("_", " ")}</dd></div>

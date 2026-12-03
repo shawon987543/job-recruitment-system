@@ -2,13 +2,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Menu, MessageCircle } from "lucide-react";
+import { ArrowRight, Building2, Menu, MessageCircle } from "lucide-react";
 
 import AdminSidebar from "@/components/admin/AdminSidebar";
 import AdminNotifications from "@/components/admin/AdminNotifications";
 import ChatWorkspace from "@/components/chat/ChatWorkspace";
 import { apiRequest } from "@/lib/api";
 import { createSuperAdminCompanyConversation } from "@/lib/chat-api";
+import Link from "next/link";
 
 interface Company {
   id: number;
@@ -19,16 +20,22 @@ interface Company {
 
 export default function AdminChatPage() {
   const [menuOpen, setMenuOpen] = useState(false);
-
   const [companies, setCompanies] = useState<Company[]>([]);
   const [selectedCompanyId, setSelectedCompanyId] = useState("");
-
   const [loadingCompanies, setLoadingCompanies] = useState(true);
   const [creatingConversation, setCreatingConversation] = useState(false);
-
   const [error, setError] = useState("");
 
-  // Load approved and active companies.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const companyId = params.get("companyId");
+
+    if (companyId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelectedCompanyId(companyId);
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -48,7 +55,8 @@ export default function AdminChatPage() {
 
         const availableCompanies = companyList.filter(
           (company) =>
-            company.status === "APPROVED" && company.isActive === true,
+            company.status === "APPROVED" &&
+            company.isActive === true,
         );
 
         if (!cancelled) {
@@ -69,14 +77,13 @@ export default function AdminChatPage() {
       }
     }
 
-    loadCompanies();
+    void loadCompanies();
 
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // Create or open the shared company conversation.
   const handleOpenChat = async () => {
     if (!selectedCompanyId) {
       setError("Please select a company first.");
@@ -87,12 +94,13 @@ export default function AdminChatPage() {
       setCreatingConversation(true);
       setError("");
 
-      const conversation = await createSuperAdminCompanyConversation(
-        Number(selectedCompanyId),
-      );
+      const conversation =
+        await createSuperAdminCompanyConversation(
+          Number(selectedCompanyId),
+        );
 
-      // Reload the chat page with the selected conversation ID.
-      window.location.href = `/admin/chat?conversationId=${conversation.id}`;
+      window.location.href =
+        `/admin/chat?conversationId=${conversation.id}&companyId=${selectedCompanyId}`;
     } catch (err) {
       setError(
         err instanceof Error
@@ -104,6 +112,10 @@ export default function AdminChatPage() {
     }
   };
 
+  const selectedCompany = companies.find(
+    (company) => company.id === Number(selectedCompanyId),
+  );
+
   return (
     <div className="admin-layout admin-pages-theme admin-chat-page">
       <AdminSidebar
@@ -114,6 +126,7 @@ export default function AdminChatPage() {
       <main className="admin-main">
         <header className="admin-topbar">
           <button
+            type="button"
             className="admin-menu-button"
             onClick={() => setMenuOpen(true)}
             aria-label="Open menu"
@@ -121,60 +134,115 @@ export default function AdminChatPage() {
             <Menu size={22} />
           </button>
 
-          <div className="admin-chat-topbar-actions">
-            <AdminNotifications />
-          </div>
-        </header>
-
-        <section className="admin-content">
-          <div className="admin-chat-heading">
-            <h2>
-              <MessageCircle size={22} />
-              Company Administration Chat
-            </h2>
+          <div>
+            <h1>Company Administration Chat</h1>
             <p>
-              Select a company to start or continue a shared conversation
-              with its Company Admin team.
+              Communicate with company administration teams.
             </p>
           </div>
 
+          <div className="admin-chat-topbar-actions">
+            <span className="admin-chat-role-badge">
+                Super Admin
+            </span>
+
+            <Link
+                href="/admin/chat"
+                className="admin-chat-shortcut"
+                aria-label="Open Chat"
+                title="Chat"
+            >
+                <MessageCircle size={20} />
+            </Link>
+
+            <AdminNotifications />
+
+            <div
+                className="admin-chat-user-avatar"
+                aria-label="Super Admin"
+            >
+                SA
+            </div>
+            </div>
+        </header>
+
+        <section className="admin-content admin-chat-content">
+
+
           <div className="admin-chat-launch-panel">
-            <select
-              value={selectedCompanyId}
-              onChange={(event) => {
-                setSelectedCompanyId(event.target.value);
-                setError("");
-              }}
-              disabled={loadingCompanies || creatingConversation}
-              className="admin-chat-company-select"
-            >
-              <option value="">
-                {loadingCompanies
-                  ? "Loading companies..."
-                  : "Select a company"}
-              </option>
+            <div className="admin-chat-launch-intro">
+              <span className="admin-chat-launch-icon">
+                <Building2 size={22} />
+              </span>
 
-              {companies.map((company) => (
-                <option key={company.id} value={company.id}>
-                  {company.name}
-                </option>
-              ))}
-            </select>
+              <div>
+                <strong>Select a company</strong>
+                <small>
+                  One shared chat with each admin team.
+                </small>
+              </div>
+            </div>
 
-            <button
-              type="button"
-              onClick={handleOpenChat}
-              disabled={
-                !selectedCompanyId ||
-                creatingConversation ||
-                loadingCompanies
-              }
-              className="admin-chat-open-button"
-            >
-              {creatingConversation
-                ? "Opening chat..."
-                : "Open Company Chat"}
-            </button>
+            <div className="admin-chat-launch-controls">
+              <div className="admin-chat-select-wrap">
+                <label htmlFor="admin-chat-company">
+                  Company
+                </label>
+
+                <select
+                  id="admin-chat-company"
+                  value={selectedCompanyId}
+                  onChange={(event) => {
+                    setSelectedCompanyId(event.target.value);
+                    setError("");
+                  }}
+                  disabled={
+                    loadingCompanies || creatingConversation
+                  }
+                  className="admin-chat-company-select"
+                >
+                  <option value="">
+                    {loadingCompanies
+                      ? "Loading companies..."
+                      : "Select a company"}
+                  </option>
+
+                  {companies.map((company) => (
+                    <option
+                      key={company.id}
+                      value={company.id}
+                    >
+                      {company.name}
+                    </option>
+                  ))}
+                </select>
+
+                {selectedCompany && (
+                  <span className="admin-chat-select-caption">
+                    Chat with {selectedCompany.name}&apos;s admin team
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleOpenChat}
+                disabled={
+                  !selectedCompanyId ||
+                  creatingConversation ||
+                  loadingCompanies
+                }
+                className="admin-chat-open-button"
+              >
+                {creatingConversation
+                  ? "Opening chat..."
+                  : "Open Company Chat"}
+
+                {!creatingConversation && (
+                  <ArrowRight size={17} />
+                )}
+              </button>
+            </div>
           </div>
 
           {error && (
@@ -183,13 +251,18 @@ export default function AdminChatPage() {
             </div>
           )}
 
-          {!loadingCompanies && companies.length === 0 && !error && (
-            <p className="admin-chat-empty">
-              No approved and active companies are currently available.
-            </p>
-          )}
+          {!loadingCompanies &&
+            companies.length === 0 &&
+            !error && (
+              <p className="admin-chat-empty">
+                No approved and active companies are currently
+                available.
+              </p>
+            )}
 
-          <ChatWorkspace role="SUPER_ADMIN" />
+          <div className="admin-chat-workspace">
+            <ChatWorkspace role="SUPER_ADMIN" />
+          </div>
         </section>
       </main>
     </div>

@@ -43,6 +43,57 @@ export class CloudinaryService {
     });
   }
 
+    // Upload private chat attachments.
+  async uploadPrivateFile(
+    file: Express.Multer.File,
+    folder: string,
+  ): Promise<UploadApiResponse> {
+    return new Promise((resolve, reject) => {
+      cloudinary.uploader
+        .upload_stream(
+          {
+            folder,
+            resource_type: 'raw',
+            type: 'authenticated',
+            use_filename: true,
+            unique_filename: true,
+            overwrite: false,
+          },
+          (error, result) => {
+            if (error) {
+              return reject(error);
+            }
+
+            if (!result) {
+              return reject(new Error('Private file upload failed.'));
+            }
+
+            resolve(result);
+          },
+        )
+        .end(file.buffer);
+    });
+  }
+
+  // Generate a temporary authenticated download URL.
+  generatePrivateDownloadUrl(
+    publicId: string,
+    format: string,
+  ): string {
+    const expiresAt = Math.floor(Date.now() / 1000) + 300;
+
+    return cloudinary.utils.private_download_url(
+      publicId,
+      format,
+      {
+        resource_type: 'raw',
+        type: 'authenticated',
+        expires_at: expiresAt,
+        attachment: true,
+      },
+    );
+  }
+
   // Generate signed upload credentials
   generateUploadSignature(
     folder: string,
